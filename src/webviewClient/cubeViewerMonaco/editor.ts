@@ -8,7 +8,7 @@
  */
 
 import { state, type MatrixData } from './state';
-import { moveSelection, anchorCell } from './selection';
+import { moveSelection } from './selection';
 import { getRefs, refreshTdClassByValue, showToast } from './dom';
 import { getL10n, fmt } from '../_shared/l10n';
 import {
@@ -24,6 +24,34 @@ import { knownCellPicklistDef, rememberCellPicklistDef } from './cellPicklistCac
 
 const L = getL10n();
 
+export interface StartEditOptions {
+  /** Seed the input with a typed character (Excel-style type-to-edit) while
+   *  keeping `initialVal` on the original raw cell value so Escape restores it
+   *  and committing compares against the original value. */
+  initialText?: string;
+  /** Place the caret at the end of the existing value instead of selecting all (F2). */
+  caretAtEnd?: boolean;
+}
+
+type CommitMoveFn = (ri: number, ci: number, deltaRow: number, deltaCol: number, wrapCol: boolean) => void;
+let _onCommitMove: CommitMoveFn | null = null;
+
+/** Register a post-commit cell-navigation callback (wired by gridKeyboard.ts so
+ *  editor.ts stays decoupled from selection.ts). */
+export function setOnCommitMove(fn: CommitMoveFn | null): void {
+  _onCommitMove = fn;
+}
+
+function _moveAfterCommit(ri: number, ci: number, deltaRow: number, deltaCol: number, wrapCol: boolean): void {
+  if (_onCommitMove) { _onCommitMove(ri, ci, deltaRow, deltaCol, wrapCol); }
+  else { moveSelection(deltaRow, deltaCol); }
+}
+
+/** True while an inline editor or pending picklist lookup is active. */
+export function isEditing(): boolean {
+  return activeEditor !== null;
+}
+
 interface ActiveEditor {
   td: HTMLTableCellElement;
   /** null while `pending` — the round trip to resolve the picklist values is
@@ -38,6 +66,8 @@ interface ActiveEditor {
   initialVal: string;
   /** True while waiting for `resolvePicklist`'s answer. */
   pending?: boolean;
+  /** Preserved across async picklist fallback so a typed character is not lost. */
+  editOpts?: StartEditOptions;
 }
 
 let activeEditor: ActiveEditor | null = null;
@@ -91,6 +121,7 @@ function resolvePicklistDefForCell(ri: number, ci: number): string | null {
  *  but `resolvePicklist` replies with `values: null`. */
 function openFreeTextInput(
   td: HTMLTableCellElement, ri: number, ci: number, oldText: string, oldClass: string,
+  opts?: StartEditOptions,
 ): void {
   td.className = oldClass + ' editing';
   const input = document.createElement('input');
@@ -98,7 +129,8 @@ function openFreeTextInput(
   // Edit the real full-precision value, not the rounded/reformatted display —
   // so what the user edits and writes back is the actual cell value.
   const rawVal = state.lastMatrix?.rawValues?.[`${ri},${ci}`];
-  input.value = rawVal ?? oldText;
+  const originalVal = rawVal ?? oldText;
+  input.value = opts?.initialText !== undefined ? opts.initialText : originalVal;
   // size=1 kills the input's default ~20-char intrinsic width; CSS (.editing input)
   // then fills exactly the cell, so entering edit mode never widens the column.
   input.size = 1;
@@ -107,13 +139,31 @@ function openFreeTextInput(
   td.innerHTML = '';
   td.appendChild(input);
   input.focus();
-  input.select();
-  activeEditor = { td, input, ri, ci, oldText, oldClass, initialVal: input.value };
+  if (opts?.initialText !== undefined || opts?.caretAtEnd) {
+    const end = input.value.length;
+    input.setSelectionRange?.(end, end);
+  } else {
+    input.select();
+  }
+  activeEditor = { td, input, ri, ci, oldText, oldClass, initialVal: originalVal };
 
   input.onkeydown = (ev) => {
     // stopPropagation: the grid's window handlers must not see the key that ended the edit (it would open the next cell).
-    if (ev.key === 'Enter')      { ev.preventDefault(); ev.stopPropagation(); commitEdit(); moveSelection(1, 0); }
-    else if (ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); cancelEdit(); }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      commitEdit();
+      _moveAfterCommit(ri, ci, ev.shiftKey ? -1 : 1, 0, false);
+    } else if (ev.key === 'Tab') {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      commitEdit();
+      _moveAfterCommit(ri, ci, 0, ev.shiftKey ? -1 : 1, true);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      cancelEdit();
+    }
   };
   input.onblur = () => { commitEdit(); };
 }
@@ -162,15 +212,28 @@ function openSelectInput(
   let armedByMouse = false;
   select.onmousedown = () => { armedByMouse = true; };
   select.onkeydown = (ev) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelEdit(); return; }
-    if (ev.key === 'Enter')  { ev.preventDefault(); ev.stopPropagation(); commitEdit(); moveSelection(1, 0); return; }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation?.(); cancelEdit(); return; }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      commitEdit();
+      _moveAfterCommit(ri, ci, ev.shiftKey ? -1 : 1, 0, false);
+      return;
+    }
+    if (ev.key === 'Tab') {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      commitEdit();
+      _moveAfterCommit(ri, ci, 0, ev.shiftKey ? -1 : 1, true);
+      return;
+    }
     armedByMouse = false;
   };
   select.onchange = () => { if (armedByMouse) commitEdit(); };
   select.onblur = () => { commitEdit(); };
 }
 
-export function startEdit(td: HTMLTableCellElement): void {
+export function startEdit(td: HTMLTableCellElement, opts?: StartEditOptions): void {
   if (activeEditor) return;
   const ri = Number(td.dataset.ri);
   const ci = Number(td.dataset.ci);
@@ -200,7 +263,7 @@ export function startEdit(td: HTMLTableCellElement): void {
   // fetched individually earlier) — fetch the values directly.
   const def = consolidated ? null : resolvePicklistDefForCell(ri, ci);
   if (def) {
-    markPending(td, ri, ci, oldText, oldClass);
+    markPending(td, ri, ci, oldText, oldClass, opts);
     // Own counter (`picklistReqSeq.ts`), NOT `state._reqSent`/`nextReqId`
     // (Fix round 1, Finding 1) — the latter counts the refresh generation, against which
     // `messaging.ts#isCurrentResponse` checks incoming `cellData`/`error`;
@@ -229,14 +292,14 @@ export function startEdit(td: HTMLTableCellElement): void {
   const coordinates = coordinatesForCell(ri, ci);
   if (!consolidated && state.lastMatrix?.picklistCubePresent && coordinates
       && knownCellPicklistDef(coordinates) === undefined) {
-    markPending(td, ri, ci, oldText, oldClass);
+    markPending(td, ri, ci, oldText, oldClass, opts);
     const reqId = nextPicklistReqId();
     state.pendingCellPicklist = { ri, ci, reqId, coordinates };
     sendFetchCellPicklist(coordinates, reqId);
     return;
   }
 
-  openFreeTextInput(td, ri, ci, oldText, oldClass);
+  openFreeTextInput(td, ri, ci, oldText, oldClass, opts);
 }
 
 /**
@@ -250,9 +313,10 @@ export function startEdit(td: HTMLTableCellElement): void {
  */
 function markPending(
   td: HTMLTableCellElement, ri: number, ci: number, oldText: string, oldClass: string,
+  editOpts?: StartEditOptions,
 ): void {
   td.className = oldClass + ' editing cell-picklist-pending';
-  activeEditor = { td, input: null, ri, ci, oldText, oldClass, initialVal: oldText, pending: true };
+  activeEditor = { td, input: null, ri, ci, oldText, oldClass, initialVal: oldText, pending: true, editOpts };
 }
 
 /**
@@ -274,7 +338,7 @@ export function applyCellPicklistDef(def: string | null): void {
   // Even a discarded reply is valid information about THIS
   // coordinate — remember it, so the next double-click does not ask again.
   rememberCellPicklistDef(pending.coordinates, def);
-  const { td, ri, ci, oldText, oldClass } = activeEditor;
+  const { td, ri, ci, oldText, oldClass, editOpts } = activeEditor;
   if (!td.isConnected) {
     // A re-render (click-driven) replaced this `<td>` during the round trip
     // — nothing to paint into, just release the dangling editor, so that
@@ -283,7 +347,7 @@ export function applyCellPicklistDef(def: string | null): void {
     return;
   }
   if (def === null) {
-    openFreeTextInput(td, ri, ci, oldText, oldClass);
+    openFreeTextInput(td, ri, ci, oldText, oldClass, editOpts);
     return;
   }
   // Catch up on stage A: now the values for this definition.
@@ -318,7 +382,7 @@ export function applyPicklistValues(values: string[] | null): void {
       || activeEditor.ri !== pending.ri || activeEditor.ci !== pending.ci) {
     return;
   }
-  const { td, ri, ci, oldText, oldClass } = activeEditor;
+  const { td, ri, ci, oldText, oldClass, editOpts } = activeEditor;
   if (!td.isConnected) {
     // Re-render (click-driven, e.g. collapse triangle / context menu) already
     // replaced this `<td>` while the round trip was in flight. Nothing to
@@ -332,7 +396,7 @@ export function applyPicklistValues(values: string[] | null): void {
     // reference) — remove the arrow, otherwise the display keeps promising a
     // dropdown that does not exist, then the normal free-text fallback.
     td.classList.remove('cell-picklist');
-    openFreeTextInput(td, ri, ci, oldText, oldClass.replace(/\s*\bcell-picklist\b/, '').trim());
+    openFreeTextInput(td, ri, ci, oldText, oldClass.replace(/\s*\bcell-picklist\b/, '').trim(), editOpts);
     return;
   }
   openSelectInput(td, ri, ci, oldText, oldClass, values);
@@ -514,38 +578,6 @@ function reopenInput(s: KeptEditor): void {
 
 /** Read fresh: TypeScript keeps `activeEditor` narrowed to null after a guard, across the call that opens it. */
 function currentEditor(): ActiveEditor | null { return activeEditor; }
-
-const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-
-/**
- * Keyboard use of the grid (E2E w-kbd-F2): arrows move the selection, F2 or
- * Enter edits the selected cell, a digit or sign starts the edit with that
- * character (Excel-like: it replaces the value). Only while focus is on the
- * grid or nowhere, so toolbar fields and dialogs keep their keys.
- */
-export function wireGridKeys(): void {
-  const grid = getRefs().gridContainer;
-  grid.tabIndex = 0;
-  window.addEventListener('keydown', (ev: KeyboardEvent) => {
-    if (activeEditor || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    // A dialog on top owns Enter and digits, even when focus fell back to <body>.
-    if (document.querySelector('[aria-modal="true"], .modal-overlay.visible')) return;
-    const ae = document.activeElement;
-    if (ae && ae !== document.body && !grid.contains(ae)) return;
-    const arrow = ev.shiftKey ? undefined : ARROWS[ev.key];
-    if (arrow) { ev.preventDefault(); moveSelection(arrow[0], arrow[1]); return; }
-    const td = anchorCell();
-    if (!td) return;
-    if (ev.key === 'F2' || (ev.key === 'Enter' && !ev.shiftKey)) { ev.preventDefault(); startEdit(td); return; }
-    if (/^[0-9+\-.,]$/.test(ev.key)) {
-      ev.preventDefault();
-      startEdit(td);
-      // A picklist cell opens a <select> (or waits for the host): the typed character has no place there.
-      const input = currentEditor()?.input;
-      if (input?.tagName === 'INPUT') { input.value = ev.key; }
-    }
-  });
-}
 
 /** Wire Ctrl-Z / Cmd-Z for cell-undo. */
 export function wireUndoShortcut(): void {

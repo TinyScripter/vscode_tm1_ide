@@ -59,3 +59,72 @@ export function resolveDropPlacement(
   const at = Math.max(0, Math.min(index, rest.length));
   return { beforeDim: rest[at] ?? null, resting: zoneDims.indexOf(draggedDim) === at };
 }
+
+/** Euclidean distance from a point to an axis-aligned rectangle (0 when inside). */
+function _distToRect(r: DropRect, p: { x: number; y: number }): number {
+  const dx = p.x < r.left ? r.left - p.x : p.x > r.right ? p.x - r.right : 0;
+  const dy = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Pick the target drop zone for a pointer coordinate. Direct hits always win;
+ * otherwise the closest zone within `tolerancePx` is returned so drops near a
+ * zone edge (or across the narrow swap divider) feel forgiving instead of aborting.
+ */
+export function findDropZone(
+  zones: ReadonlyArray<{ id: string; rect: DropRect }>,
+  pointer: { x: number; y: number },
+  tolerancePx = 12,
+): string | null {
+  let bestId: string | null = null;
+  let bestDist = tolerancePx;
+  for (const z of zones) {
+    const d = _distToRect(z.rect, pointer);
+    if (d === 0) { return z.id; }
+    if (d <= bestDist) {
+      bestDist = d;
+      bestId = z.id;
+    }
+  }
+  return bestId;
+}
+
+export interface DropLinePos {
+  x: number;
+  top: number;
+  height: number;
+}
+
+/**
+ * Viewport coordinates for a non-shifting vertical drop indicator line.
+ * `rects` are the boxes of the target zone's entries WITHOUT the dragged entry.
+ * Because the line is positioned in fixed coordinates rather than inserted into
+ * the flex flow, neighbouring chips never jump while hovering.
+ */
+export function computeDropLinePos(
+  rects: readonly DropRect[],
+  index: number,
+  fallbackAnchor: DropLinePos,
+): DropLinePos {
+  if (rects.length === 0) { return fallbackAnchor; }
+  const at = Math.max(0, Math.min(index, rects.length));
+  const gap = 4;
+  if (at === 0) {
+    const r = rects[0];
+    return { x: r.left - gap, top: r.top, height: Math.max(16, r.bottom - r.top) };
+  }
+  if (at >= rects.length) {
+    const r = rects[rects.length - 1];
+    return { x: r.right + gap, top: r.top, height: Math.max(16, r.bottom - r.top) };
+  }
+  const prev = rects[at - 1];
+  const next = rects[at];
+  const sameRow = prev.top < next.bottom && prev.bottom > next.top;
+  if (sameRow) {
+    const top = Math.min(prev.top, next.top);
+    const bottom = Math.max(prev.bottom, next.bottom);
+    return { x: (prev.right + next.left) / 2, top, height: Math.max(16, bottom - top) };
+  }
+  return { x: next.left - gap, top: next.top, height: Math.max(16, next.bottom - next.top) };
+}

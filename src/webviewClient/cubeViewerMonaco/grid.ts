@@ -175,7 +175,7 @@ export function renderGrid(matrix: MatrixData): void {
   if (firstDataTh) {
     const gridLeft = refs.gridContainer.getBoundingClientRect().left;
     const dataLeft = firstDataTh.getBoundingClientRect().left;
-    const rowsZoneW = Math.max(120, Math.round(dataLeft - gridLeft));
+    const rowsZoneW = Math.max(170, Math.round(dataLeft - gridLeft));
     document.documentElement.style.setProperty('--cv-rows-zone-w', `${rowsZoneW}px`);
   }
 

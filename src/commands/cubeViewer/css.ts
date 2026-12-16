@@ -36,20 +36,21 @@ export const CUBE_VIEWER_CSS = `
     /* ── Action bar (top): refresh, view picker, save, export, suppress ── */
     .action-bar {
       display: flex; align-items: center; flex-wrap: wrap;
-      gap: 6px; padding: 4px 10px;
+      gap: 8px; padding: 7px 12px;
       background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
       border-bottom: 1px solid var(--cv-grid-line-strong);
-      flex-shrink: 0; min-height: 34px;
+      flex-shrink: 0; min-height: 44px;
     }
     .action-spacer { flex: 1; }
 
     /* ── Title bar (context dims) ── */
     .title-zone {
       display: flex; align-items: center; flex-wrap: wrap;
-      gap: 8px; padding: 6px 10px;
+      gap: 10px; padding: 8px 12px;
       background: var(--cv-header-bg);
       border-bottom: 1px solid var(--cv-grid-line-strong);
-      flex-shrink: 0; min-height: 34px;
+      flex-shrink: 0; min-height: 46px;
+      transition: background 0.14s ease, outline-color 0.14s ease;
     }
 
     /* ── Axis bar (rows / cols slots) — cols aligned with grid data column start ── */
@@ -57,68 +58,102 @@ export const CUBE_VIEWER_CSS = `
       display: flex; align-items: stretch;
       background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
       border-bottom: 1px solid var(--cv-grid-line-strong);
-      flex-shrink: 0; min-height: 36px;
+      flex-shrink: 0; min-height: 48px;
     }
     .axis-zone {
       display: flex; align-items: center; flex-wrap: wrap;
-      gap: 4px; padding: 4px 10px; min-width: 0;
+      gap: 8px; padding: 8px 12px; min-width: 0; min-height: 46px;
+      transition: background 0.14s ease, outline-color 0.14s ease;
     }
     /* Capped at half the bar: with wide row headers in a narrow window the
        column zone would otherwise be squeezed to one chip width. */
     .axis-zone-rows {
-      width: min(var(--cv-rows-zone-w, 240px), 50%); flex: 0 0 auto;
+      width: min(var(--cv-rows-zone-w, 240px), 50%); min-width: 170px; flex: 0 0 auto;
     }
     .axis-zone-cols { flex: 1 1 auto; }
-    /* Toned down since the placeholder (.drop-ghost) shows the position —
-       the zone now only says "in here", no longer "somewhere in here". */
-    .axis-zone.drag-over, .title-zone.drag-over {
-      background: color-mix(in srgb, var(--cv-accent) 8%, transparent);
-      outline: 1px solid color-mix(in srgb, var(--cv-accent) 45%, transparent);
-      outline-offset: -1px;
+    /* Global drag state: reveal every valid drop zone as soon as dragging starts
+       so the user sees all targets immediately instead of hunting for them. */
+    body.cv-dragging-dim { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+    body.cv-dragging-dim .axis-zone,
+    body.cv-dragging-dim .title-zone {
+      background: color-mix(in srgb, var(--cv-accent) 4%, transparent);
+      outline: 1.5px dashed color-mix(in srgb, var(--cv-accent) 45%, transparent);
+      outline-offset: -3px;
+    }
+    .axis-zone.drag-over, .title-zone.drag-over,
+    body.cv-dragging-dim .axis-zone.drag-over,
+    body.cv-dragging-dim .title-zone.drag-over {
+      background: color-mix(in srgb, var(--cv-accent) 13%, transparent);
+      outline: 2px solid var(--cv-accent);
+      outline-offset: -2px;
     }
     .zone-sep {
       width: 1px; background: var(--cv-grid-line);
-      margin: 5px 0; flex-shrink: 0;
+      margin: 6px 0; flex-shrink: 0;
     }
     /* The divider between the row and column zones carries the swap button:
        the divider stays as a line above and below the button. */
     .zone-sep-swap {
       display: flex; flex-direction: column; align-items: center;
-      flex-shrink: 0; margin: 5px 0; gap: 3px;
+      flex-shrink: 0; margin: 4px 2px; gap: 3px;
     }
     .zone-sep-swap::before, .zone-sep-swap::after {
       content: ''; width: 1px; flex: 1; background: var(--cv-grid-line);
     }
-    button.swap-axes-btn { padding: 2px 4px; min-width: 0; }
+    button.swap-axes-btn {
+      padding: 6px; min-width: 32px; min-height: 32px;
+      border-radius: 50%; justify-content: center;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    }
     button.swap-axes-btn .btn-icon { margin: 0; }
     .zone-label {
-      font-size: 10px; font-weight: 700; text-transform: uppercase;
-      color: var(--vscode-descriptionForeground); letter-spacing: 0.08em;
-      white-space: nowrap; margin-right: 6px; flex-shrink: 0; user-select: none;
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      color: var(--vscode-descriptionForeground); letter-spacing: 0.07em;
+      white-space: nowrap; margin-right: 4px; flex-shrink: 0; user-select: none;
+      padding: 3px 7px; border-radius: 4px;
+      background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
     }
     .suppress-group {
-      display: flex; align-items: center; gap: 8px;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px; border-radius: 7px;
+      background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+      border: 1px solid var(--cv-grid-line);
       flex-shrink: 0;
     }
     .numfmt-group {
-      display: inline-flex; align-items: center; gap: 2px;
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 2px; border-radius: 7px;
+      background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
+      border: 1px solid var(--cv-grid-line);
       flex-shrink: 0;
     }
     /* .icon-btn sets display:inline-flex, which beats the hidden attribute. */
     .numfmt-group [hidden] { display: none !important; }
     .numfmt-group .btn-secondary {
-      min-width: 30px; padding: 2px 6px; font-variant-numeric: tabular-nums;
+      min-width: 32px; min-height: 28px; padding: 4px 8px;
+      font-variant-numeric: tabular-nums;
+      border-color: transparent;
+    }
+    .numfmt-group .btn-secondary:hover {
+      border-color: var(--cv-accent);
+    }
+    .suppress-group .btn-secondary {
+      min-height: 28px; padding: 4px 10px;
+      border-color: transparent;
+    }
+    .suppress-group .btn-secondary:hover {
+      border-color: var(--cv-accent);
     }
     .suppress-label {
       display: inline-flex; align-items: center; gap: 5px;
-      font-size: 11px; color: var(--vscode-descriptionForeground);
+      font-size: 12px; color: var(--vscode-descriptionForeground);
       cursor: pointer; user-select: none; white-space: nowrap;
     }
     .suppress-label input[type=checkbox] { cursor: pointer; margin: 0; }
 
     /* ── Toolbar icon buttons (Refresh, Save View, Format etc.) ── */
     .icon-btn { display: inline-flex; align-items: center; gap: 6px; }
-    .btn-icon { width: 14px; height: 14px; flex-shrink: 0; pointer-events: none; }
+    .btn-icon { width: 16px; height: 16px; flex-shrink: 0; pointer-events: none; }
     .btn-icon.dark-only { display: none; }
     body.vscode-dark .btn-icon.light-only,
     body.vscode-high-contrast:not(.vscode-high-contrast-light) .btn-icon.light-only { display: none; }
@@ -127,47 +162,72 @@ export const CUBE_VIEWER_CSS = `
 
     /* ── Chips (axis dim slots) ── */
     .dim-chip {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 6px 2px 9px;
+      display: inline-flex; align-items: center; gap: 5px;
+      min-height: 30px; padding: 3px 6px 3px 8px;
       background: var(--vscode-input-background);
       color: var(--vscode-foreground);
-      font-size: 11px; font-weight: 500;
-      cursor: grab; user-select: none;
+      font-size: 12px; font-weight: 500;
+      cursor: grab; user-select: none; touch-action: none;
       border: 1px solid var(--cv-grid-line-strong);
-      border-radius: 3px;
+      border-radius: 6px;
       white-space: nowrap;
       flex-shrink: 0; /* a full zone wraps whole chips; a squeezed chip broke its x to a second line */
-      transition: border-color 0.1s, background 0.1s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.10);
+      transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
     }
-    .dim-chip:hover { border-color: var(--cv-accent); }
+    .dim-chip:hover {
+      border-color: var(--cv-accent);
+      background: color-mix(in srgb, var(--cv-accent) 7%, var(--vscode-input-background));
+      box-shadow: 0 2px 6px rgba(0,0,0,0.14);
+    }
     .dim-chip.dragging { opacity: 0.35; cursor: grabbing; }
     .dim-chip.has-selection {
       border-color: var(--cv-accent);
       background: color-mix(in srgb, var(--cv-accent) 14%, var(--vscode-input-background));
     }
-    /* Insertion marker while dragging: shows the future position in the
-       axis order. As wide as its content, hence no width animation. */
-    .drop-ghost {
+    .chip-grip {
       display: inline-flex; align-items: center;
-      padding: 2px 6px 2px 9px;
-      font-size: 11px; font-weight: 500;
-      white-space: nowrap; pointer-events: none;
-      color: var(--cv-accent);
-      border: 1px dashed var(--cv-accent);
-      border-radius: 3px;
-      background: color-mix(in srgb, var(--cv-accent) 10%, transparent);
+      font-size: 12px; line-height: 1; letter-spacing: -2px;
+      opacity: 0.45; margin-right: 1px; pointer-events: none;
+      color: var(--vscode-descriptionForeground);
     }
-    .chip-x {
-      font-size: 13px; line-height: 1; cursor: pointer;
-      opacity: 0.55; padding: 0 2px; border-radius: 2px;
+    .dim-chip:hover .chip-grip,
+    .title-dim-label:hover .chip-grip { opacity: 0.9; color: var(--cv-accent); }
+
+    /* Floating drag preview following the pointer (pointer-event DnD). */
+    .drag-floating-chip {
+      position: fixed; z-index: 3000; pointer-events: none;
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 32px; padding: 5px 12px;
+      border-radius: 6px; font-size: 12.5px; font-weight: 600;
+      white-space: nowrap;
+      background: var(--vscode-editorWidget-background, var(--vscode-input-background));
+      color: var(--vscode-foreground);
+      border: 1.5px solid var(--cv-accent);
+      box-shadow: 0 8px 22px rgba(0,0,0,0.34);
+      transform: translate(-50%, -50%) scale(1.03);
     }
-    .chip-x:hover { opacity: 1; background: rgba(127,127,127,0.18); }
-    .title-x { display: inline-flex; align-items: center; padding: 0 5px; border-radius: 0; }
-    .chip-add {
-      font-size: 13px; line-height: 1; cursor: pointer;
-      opacity: 0.55; padding: 0 2px; border-radius: 2px;
+    /* Non-shifting insertion bar drawn over the target zone at the computed gap. */
+    .drop-indicator-line {
+      position: fixed; z-index: 2999; pointer-events: none;
+      width: 3px; border-radius: 2px;
+      background: var(--cv-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--cv-accent) 25%, transparent);
     }
-    .chip-add:hover { opacity: 1; background: rgba(127,127,127,0.18); }
+    .chip-x, .chip-add, .chip-filter {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 22px; height: 22px; border-radius: 4px;
+      line-height: 1; cursor: pointer; opacity: 0.65;
+      transition: opacity 0.1s, background 0.1s, color 0.1s;
+    }
+    .chip-x { font-size: 15px; }
+    .chip-add { font-size: 15px; }
+    .chip-filter { font-size: 10px; }
+    .chip-x:hover, .chip-add:hover, .chip-filter:hover {
+      opacity: 1;
+      background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+    }
+    .title-x { min-width: 26px; height: auto; border-radius: 0; border-left: 1px solid var(--cv-grid-line); }
     /* A chip never gets wider than its zone: name and hierarchy name both
        give way, and the buttons wrap to a second line. A hierarchy name that
        kept its width (long alternative hierarchy name, narrow row headers)
@@ -179,48 +239,55 @@ export const CUBE_VIEWER_CSS = `
       flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis;
       text-transform: none; letter-spacing: normal; font-weight: 400; opacity: 0.75;
     }
-    .chip-filter {
-      font-size: 9px; line-height: 1; cursor: pointer;
-      opacity: 0.55; padding: 0 2px;
-    }
-    .chip-filter:hover { opacity: 1; }
     .dim-chip.has-selection .chip-filter {
       opacity: 1; color: var(--cv-accent);
     }
 
-    /* Title slots — label-prefixed dropdowns (Architect "Page bar" feel) */
+    /* Title slots — label-prefixed dropdowns */
     .title-chip-group {
       display: inline-flex; align-items: stretch;
+      min-height: 30px;
       border: 1px solid var(--cv-grid-line-strong);
-      border-radius: 3px;
+      border-radius: 6px;
       overflow: hidden;
       background: var(--vscode-input-background);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.10);
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
     }
+    .title-chip-group:hover {
+      border-color: var(--cv-accent);
+    }
+    .title-chip-group.dragging { opacity: 0.35; }
     .title-dim-label {
-      display: inline-flex; align-items: center;
-      padding: 2px 8px;
-      background: color-mix(in srgb, var(--cv-grid-line-strong) 35%, transparent);
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px 4px 8px;
+      background: color-mix(in srgb, var(--cv-grid-line-strong) 30%, transparent);
       color: var(--vscode-descriptionForeground);
-      font-size: 10px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.06em;
-      cursor: grab; user-select: none; white-space: nowrap;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: grab; user-select: none; touch-action: none; white-space: nowrap;
       border-right: 1px solid var(--cv-grid-line-strong);
+      transition: background 0.12s ease, color 0.12s ease;
     }
     .title-dim-label:hover {
-      background: color-mix(in srgb, var(--cv-accent) 22%, transparent);
+      background: color-mix(in srgb, var(--cv-accent) 20%, transparent);
       color: var(--vscode-foreground);
     }
-    .title-dim-label.dragging { opacity: 0.35; }
+    .title-dim-label.dragging { opacity: 0.35; cursor: grabbing; }
     .title-filter {
-      display: inline-flex; align-items: center;
-      padding: 0 5px;
-      font-size: 9px; line-height: 1; cursor: pointer;
-      opacity: 0.6; user-select: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 24px; padding: 0 6px;
+      font-size: 10px; line-height: 1; cursor: pointer;
+      opacity: 0.65; user-select: none;
       color: var(--vscode-descriptionForeground);
       border-right: 1px solid var(--cv-grid-line-strong);
+      transition: opacity 0.1s, background 0.1s;
     }
     .title-filter:hover {
-      opacity: 1; background: rgba(127,127,127,0.18);
+      opacity: 1; background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+    }
+    .title-chip-group.has-selection {
+      border-color: var(--cv-accent);
     }
     .title-chip-group.has-selection .title-filter {
       opacity: 1; color: var(--cv-accent);
@@ -232,35 +299,57 @@ export const CUBE_VIEWER_CSS = `
     ${FILTER_COMBO_CSS}
     #view-select { display: none; }
     .action-bar .title-combo-btn {
-      border: 1px solid var(--cv-grid-line-strong); border-radius: 3px;
-      max-width: 200px;
+      border: 1px solid var(--cv-grid-line-strong); border-radius: 6px;
+      min-height: 30px; padding: 5px 24px 5px 10px;
+      font-size: 12.5px; max-width: 240px; min-width: 110px;
+    }
+    .title-chip-group .title-combo-btn {
+      min-height: 28px; padding: 4px 22px 4px 9px;
+      font-size: 12px; max-width: 210px; min-width: 72px;
     }
 
     /* ── Buttons (toolbar) ── */
     button {
       background: var(--vscode-button-background);
       color: var(--vscode-button-foreground);
-      border: none; padding: 4px 11px; border-radius: 3px; cursor: pointer;
-      font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
+      border: none; min-height: 30px; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+      font-family: var(--vscode-font-family); font-size: 12.5px; font-weight: 500;
       white-space: nowrap; line-height: 1.3;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
     }
-    button:hover { background: var(--vscode-button-hoverBackground); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+    button:active:not(:disabled) { transform: translateY(0.5px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-secondary {
-      background: transparent;
+      background: var(--vscode-input-background, transparent);
       color: var(--vscode-foreground);
       border: 1px solid var(--cv-grid-line-strong);
     }
-    .btn-secondary:hover {
-      background: color-mix(in srgb, var(--cv-accent) 10%, transparent);
+    .btn-secondary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--cv-accent) 12%, var(--vscode-input-background, transparent));
+      border-color: var(--cv-accent);
+    }
+    #btn-reload-view {
+      min-width: 32px; padding: 5px 8px; justify-content: center;
+    }
+    /* Refresh stands out as the primary action while keeping the light/dark
+       toolbar SVG legible across both light and dark VS Code themes. */
+    #btn-refresh {
+      background: color-mix(in srgb, var(--cv-accent) 18%, var(--vscode-input-background, transparent));
+      border-color: color-mix(in srgb, var(--cv-accent) 70%, var(--cv-grid-line-strong));
+      font-weight: 600;
+    }
+    #btn-refresh:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--cv-accent) 28%, var(--vscode-input-background, transparent));
       border-color: var(--cv-accent);
     }
     .toggle-btn[aria-pressed="true"] {
       background: color-mix(in srgb, var(--cv-accent) 22%, transparent);
       border-color: var(--cv-accent);
       color: var(--vscode-foreground);
+      font-weight: 600;
     }
-    .toggle-btn[aria-pressed="true"]:hover {
+    .toggle-btn[aria-pressed="true"]:hover:not(:disabled) {
       background: color-mix(in srgb, var(--cv-accent) 32%, transparent);
     }
     /* Multi-selected row-label / column-header cells */
@@ -270,17 +359,17 @@ export const CUBE_VIEWER_CSS = `
     }
 
     .cell-count {
-      font-size: 11px; color: var(--vscode-descriptionForeground);
+      font-size: 11.5px; color: var(--vscode-descriptionForeground);
       white-space: nowrap; font-variant-numeric: tabular-nums;
       padding: 0 8px; border-left: 1px solid var(--cv-grid-line);
-      margin-left: 4px;
+      margin-left: 2px;
     }
 
     /* Bottom status bar — always present (fixed height) so selecting a cell
        never resizes the grid; sits below the grid, never overlaps it. */
     #cell-value-pop {
       flex-shrink: 0;
-      height: 22px; line-height: 22px;
+      height: 26px; line-height: 26px;
       padding: 0 12px;
       border-top: 1px solid var(--cv-grid-line);
       background: var(--vscode-sideBar-background, var(--vscode-editor-background));
@@ -339,8 +428,8 @@ export const CUBE_VIEWER_CSS = `
       position: sticky; top: 0; z-index: 5;
       background: var(--cv-header-bg);
       color: var(--cv-header-fg);
-      font-size: 11px; font-weight: 600;
-      padding: 4px 10px;
+      font-size: 11.5px; font-weight: 600;
+      padding: 6px 10px;
       border-bottom: 2px solid var(--cv-grid-line-strong);
       border-right: 1px solid var(--cv-grid-line);
       text-align: right;
@@ -366,11 +455,12 @@ export const CUBE_VIEWER_CSS = `
       border-right: 1px solid var(--cv-grid-line-strong);
     }
     .cube-table td {
-      padding: 2px 10px;
+      padding: 4px 10px;
       border-bottom: 1px solid var(--cv-grid-line);
       border-right: 1px solid var(--cv-grid-line);
-      line-height: 1.4;
+      line-height: 1.45;
     }
+    .cube-table td[data-ri][data-ci]:not(.row-label) { cursor: cell; }
     /* Zebra striping — subtle, only on data cells (row-label kept solid for sticky).
        Zebra, hover and consolidation tint are ALL translucent layers
        and are stacked as background-image instead of replacing one another
@@ -579,12 +669,17 @@ export const CUBE_VIEWER_CSS = `
     .cube-table td.editing.cell-picklist-pending { cursor: wait; opacity: 0.65; }
     .cube-table th[data-dim-name] { cursor: context-menu; }
     .cell-toggle {
-      display: inline-block; width: 12px; text-align: center;
-      margin-right: 3px; cursor: pointer; user-select: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; border-radius: 3px;
+      margin-right: 4px; cursor: pointer; user-select: none;
       color: var(--vscode-descriptionForeground);
-      font-size: 10px;
+      font-size: 11px;
+      transition: background 0.1s, color 0.1s;
     }
-    .cell-toggle:hover { color: var(--vscode-foreground); }
+    .cell-toggle:hover {
+      color: var(--vscode-foreground);
+      background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+    }
 
     /* ── Save modal ── */
     .modal-overlay {
@@ -720,14 +815,15 @@ export const CUBE_VIEWER_CSS = `
     .cube-table td.editing { padding: 0 !important; }
     .cube-table td.editing input, .cube-table td.editing select {
       width: 100%; height: 100%; box-sizing: border-box;
-      border: 1px solid var(--cv-accent);
+      border: 2px solid var(--cv-accent);
       background: var(--vscode-input-background); color: var(--vscode-input-foreground);
-      padding: 3px 6px;
+      padding: 2px 8px;
       font-family: inherit; font-size: inherit;
       font-variant-numeric: tabular-nums;
       text-align: inherit;
       outline: none;
     }
+    .cube-table td.editing select { padding-right: 16px; }
     .cube-table td.cell-error {
       outline: 2px solid var(--vscode-errorForeground);
       outline-offset: -2px;
