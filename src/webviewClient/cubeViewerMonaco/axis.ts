@@ -271,11 +271,13 @@ export function clearElementFetchPending(dim?: string): void {
 /** Label of an axis/title entry: the dimension name, plus the hierarchy name
  *  as plain text when it is not the default one. Switching hierarchy happens
  *  in the dimension browser only (`rekeyHierarchy`). */
-function _makeKeyLabel(key: string, className: string): HTMLSpanElement {
+function _makeKeyLabel(key: string, className: string, withGrip = false): HTMLSpanElement {
   const { dim, hier } = splitHierKey(key);
   const lbl = document.createElement('span');
   lbl.className = className ? `${className} chip-label` : 'chip-label';
   lbl.title = key;
+  // The title label is the drag source itself, so it carries the grip in front of the name.
+  if (withGrip) { lbl.appendChild(_makeGrip()); }
   // The name shrinks to an ellipsis when the zone is narrow (the rows zone is
   // as wide as the row headers); the hierarchy name shrinks too (see css.ts .chip-hier).
   const name = document.createElement('span');
@@ -448,11 +450,9 @@ function _makeTitleGroup(dim: string): HTMLSpanElement {
   const hasSel = !!state.dimSelections[dim];
   if (hasSel) { group.classList.add('has-selection'); }
 
-  const lbl = _makeKeyLabel(dim, 'title-dim-label');
+  const lbl = _makeKeyLabel(dim, 'title-dim-label', true);
   lbl.dataset.draggableDim = dim;
   lbl.dataset.dimName = dim;
-  lbl.insertBefore?.(_makeGrip(), lbl.firstChild ?? null);
-  if (!lbl.insertBefore) { lbl.appendChild(_makeGrip()); }
   group.appendChild(lbl);
 
   // Filled-dropdown icon: opens the dim browser to curate which elements this
@@ -735,6 +735,9 @@ function _showDropLine(zone: HTMLElement, rects: DOMRect[], index: number): void
 }
 
 function _clearDragUi(dropZones: HTMLElement[]): void {
+  if (_drag && document.body.hasPointerCapture?.(_drag.pointerId)) {
+    document.body.releasePointerCapture(_drag.pointerId);
+  }
   document.body.classList.remove('cv-dragging-dim');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   dropZones.forEach((z) => z.classList.remove('drag-over'));
@@ -752,6 +755,8 @@ export function wireDragAndDrop(): void {
   const dropZones: HTMLElement[] = [r.zoneRows, r.zoneCols, r.zoneTitles];
 
   document.addEventListener('pointerdown', (e: PointerEvent) => {
+    // A gesture whose release never arrived must not survive into the next one.
+    if (_drag) { _clearDragUi(dropZones); }
     if (e.button !== 0) return;
     const tgt = e.target as Element | null;
     if (!tgt) return;
@@ -773,9 +778,14 @@ export function wireDragAndDrop(): void {
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
     if (!_drag || e.pointerId !== _drag.pointerId) return;
+    // The release can get lost (e.g. outside the webview): a move without the
+    // primary button pressed ends the gesture instead of dragging on unpressed.
+    if ((e.buttons & 1) === 0) { _clearDragUi(dropZones); return; }
     if (!_drag.active) {
       if (Math.hypot(e.clientX - _drag.startX, e.clientY - _drag.startY) < DRAG_THRESHOLD_PX) return;
       _drag.active = true;
+      // Keep receiving move/up for this pointer even when it leaves the webview.
+      try { document.body.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
       closeTitleCombo();
       document.body.classList.add('cv-dragging-dim');
       if (_drag.sourceEl.isConnected) { _drag.sourceEl.classList.add('dragging'); }

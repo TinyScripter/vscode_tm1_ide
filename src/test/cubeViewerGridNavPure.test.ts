@@ -53,4 +53,11 @@ describe('isTypeToEditKey', () => {
     expect(isTypeToEditKey({ key: 'a', ctrlKey: false, metaKey: false, altKey: true })).toBe(false);
     expect(isTypeToEditKey({ key: 'a', ctrlKey: false, metaKey: false, altKey: false, isComposing: true })).toBe(false);
   });
+
+  it('accepts characters typed with AltGr (Ctrl+Alt on Windows), but not Ctrl+Alt shortcuts', () => {
+    expect(isTypeToEditKey({ key: '~', ctrlKey: true, metaKey: false, altKey: true, altGraph: true })).toBe(true);
+    expect(isTypeToEditKey({ key: '@', ctrlKey: false, metaKey: false, altKey: false, altGraph: true })).toBe(true);
+    expect(isTypeToEditKey({ key: 'q', ctrlKey: true, metaKey: false, altKey: true, altGraph: false })).toBe(false);
+    expect(isTypeToEditKey({ key: '~', ctrlKey: false, metaKey: true, altKey: false, altGraph: true })).toBe(false);
+  });
 });

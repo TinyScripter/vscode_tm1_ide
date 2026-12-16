@@ -24,6 +24,9 @@ export const CUBE_VIEWER_CSS = `
          number in it. */
       --cv-rule-bg: color-mix(in srgb, var(--vscode-charts-yellow, #cca700) 12%, transparent);
       --cv-accent: var(--vscode-focusBorder, #007acc);
+      /* Theme shadow for chips, buttons and the drag preview. High Contrast
+         themes define no widget shadow, so the fallback removes it there. */
+      --cv-shadow: var(--vscode-widget-shadow, transparent);
     }
     body {
       font-family: var(--vscode-font-family);
@@ -68,7 +71,7 @@ export const CUBE_VIEWER_CSS = `
     /* Capped at half the bar: with wide row headers in a narrow window the
        column zone would otherwise be squeezed to one chip width. */
     .axis-zone-rows {
-      width: min(var(--cv-rows-zone-w, 240px), 50%); min-width: 170px; flex: 0 0 auto;
+      width: min(var(--cv-rows-zone-w, 240px), 50%); flex: 0 0 auto;
     }
     .axis-zone-cols { flex: 1 1 auto; }
     /* Global drag state: reveal every valid drop zone as soon as dragging starts
@@ -103,7 +106,7 @@ export const CUBE_VIEWER_CSS = `
     button.swap-axes-btn {
       padding: 6px; min-width: 32px; min-height: 32px;
       border-radius: 50%; justify-content: center;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--cv-shadow) 40%, transparent);
     }
     button.swap-axes-btn .btn-icon { margin: 0; }
     .zone-label {
@@ -172,13 +175,13 @@ export const CUBE_VIEWER_CSS = `
       border-radius: 6px;
       white-space: nowrap;
       flex-shrink: 0; /* a full zone wraps whole chips; a squeezed chip broke its x to a second line */
-      box-shadow: 0 1px 2px rgba(0,0,0,0.10);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--cv-shadow) 35%, transparent);
       transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
     }
     .dim-chip:hover {
       border-color: var(--cv-accent);
       background: color-mix(in srgb, var(--cv-accent) 7%, var(--vscode-input-background));
-      box-shadow: 0 2px 6px rgba(0,0,0,0.14);
+      box-shadow: 0 2px 6px color-mix(in srgb, var(--cv-shadow) 45%, transparent);
     }
     .dim-chip.dragging { opacity: 0.35; cursor: grabbing; }
     .dim-chip.has-selection {
@@ -194,7 +197,9 @@ export const CUBE_VIEWER_CSS = `
     .dim-chip:hover .chip-grip,
     .title-dim-label:hover .chip-grip { opacity: 0.9; color: var(--cv-accent); }
 
-    /* Floating drag preview following the pointer (pointer-event DnD). */
+    /* Floating drag preview following the pointer (pointer-event DnD). Offset
+       below-right of the cursor, so it never covers the insertion line, which
+       is drawn exactly at the gap under the cursor. */
     .drag-floating-chip {
       position: fixed; z-index: 3000; pointer-events: none;
       display: inline-flex; align-items: center; gap: 6px;
@@ -204,12 +209,12 @@ export const CUBE_VIEWER_CSS = `
       background: var(--vscode-editorWidget-background, var(--vscode-input-background));
       color: var(--vscode-foreground);
       border: 1.5px solid var(--cv-accent);
-      box-shadow: 0 8px 22px rgba(0,0,0,0.34);
-      transform: translate(-50%, -50%) scale(1.03);
+      box-shadow: 0 8px 22px var(--cv-shadow);
+      transform: translate(14px, 14px);
     }
     /* Non-shifting insertion bar drawn over the target zone at the computed gap. */
     .drop-indicator-line {
-      position: fixed; z-index: 2999; pointer-events: none;
+      position: fixed; z-index: 3001; pointer-events: none;
       width: 3px; border-radius: 2px;
       background: var(--cv-accent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--cv-accent) 25%, transparent);
@@ -251,7 +256,7 @@ export const CUBE_VIEWER_CSS = `
       border-radius: 6px;
       overflow: hidden;
       background: var(--vscode-input-background);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.10);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--cv-shadow) 35%, transparent);
       transition: border-color 0.12s ease, box-shadow 0.12s ease;
     }
     .title-chip-group:hover {
@@ -308,18 +313,25 @@ export const CUBE_VIEWER_CSS = `
       font-size: 12px; max-width: 210px; min-width: 72px;
     }
 
-    /* ── Buttons (toolbar) ── */
+    /* ── Buttons ── */
     button {
       background: var(--vscode-button-background);
       color: var(--vscode-button-foreground);
-      border: none; min-height: 30px; padding: 5px 12px; border-radius: 6px; cursor: pointer;
-      font-family: var(--vscode-font-family); font-size: 12.5px; font-weight: 500;
+      border: none; padding: 4px 11px; border-radius: 3px; cursor: pointer;
+      font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
       white-space: nowrap; line-height: 1.3;
-      transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
     }
     button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
-    button:active:not(:disabled) { transform: translateY(0.5px); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    /* Larger hit targets for the toolbar only; dialog buttons keep the defaults
+       above. :where() keeps the specificity at one class, so the numfmt and
+       suppress group rules below still win. */
+    .action-bar :where(button:not(.title-combo-btn)) {
+      min-height: 30px; padding: 5px 12px; border-radius: 6px; font-weight: 500;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+    }
+    .action-bar :where(button:not(.title-combo-btn)):active:not(:disabled) { transform: translateY(0.5px); }
+    .action-bar :where(button:not(.title-combo-btn)):disabled { opacity: 0.45; }
     .btn-secondary {
       background: var(--vscode-input-background, transparent);
       color: var(--vscode-foreground);
@@ -428,8 +440,8 @@ export const CUBE_VIEWER_CSS = `
       position: sticky; top: 0; z-index: 5;
       background: var(--cv-header-bg);
       color: var(--cv-header-fg);
-      font-size: 11.5px; font-weight: 600;
-      padding: 6px 10px;
+      font-size: 11px; font-weight: 600;
+      padding: 4px 10px;
       border-bottom: 2px solid var(--cv-grid-line-strong);
       border-right: 1px solid var(--cv-grid-line);
       text-align: right;
@@ -455,10 +467,10 @@ export const CUBE_VIEWER_CSS = `
       border-right: 1px solid var(--cv-grid-line-strong);
     }
     .cube-table td {
-      padding: 4px 10px;
+      padding: 2px 10px;
       border-bottom: 1px solid var(--cv-grid-line);
       border-right: 1px solid var(--cv-grid-line);
-      line-height: 1.45;
+      line-height: 1.4;
     }
     .cube-table td[data-ri][data-ci]:not(.row-label) { cursor: cell; }
     /* Zebra striping — subtle, only on data cells (row-label kept solid for sticky).

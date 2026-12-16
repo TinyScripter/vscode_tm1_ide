@@ -2,13 +2,17 @@
  * Excel / Planning Analytics Workspace (PAW) style keyboard interaction for
  * the cube grid:
  *  - Arrow keys navigate visible cells (Shift+Arrow extends the selection)
- *  - Tab / Shift+Tab move horizontally across columns (wrapping across rows)
+ *  - Tab / Shift+Tab move horizontally across columns (wrapping across rows);
+ *    at the first/last cell Tab leaves the grid as usual, so focus is never trapped
+ *  - Enter / Shift+Enter move down/up, as in Excel
  *  - Typing any printable character on a selected cell starts editing immediately
  *    with that character (type-to-edit — no double-click needed)
- *  - F2 edits the current value in place (caret at end); Enter starts editing
+ *  - F2 edits the current value in place (caret at end)
  *  - After committing inside the inline editor, Enter / Shift+Enter move down/up
  *    and Tab / Shift+Tab move right/left
  *  - Single-clicking the picklist arrow on a picklist cell opens its dropdown
+ * Keys act on the grid only while no other control (toolbar button, dropdown)
+ * holds the focus.
  */
 
 import { state } from './state';
@@ -27,12 +31,38 @@ function _hasOpenOverlay(): boolean {
   return false;
 }
 
+/** True while a control outside the grid (e.g. a toolbar button) holds the
+ *  focus: its own keys (Tab, Enter, Space, arrows) then belong to it. */
+function _focusOnOtherControl(grid: HTMLElement): boolean {
+  const ae = document.activeElement;
+  return !!ae && ae !== document.body && !grid.contains(ae);
+}
+
 function _moveFrom(ri: number, ci: number, deltaRow: number, deltaCol: number, wrapCol: boolean): void {
   const next = stepCellCoord(
     { ri, ci }, deltaRow, deltaCol,
     state.renderedRowIdx, state.renderedColIdx, wrapCol,
   );
   if (next) { selectSingleCell(next.ri, next.ci); }
+}
+
+/**
+ * Run `fn` on the cell's `<td>`. The virtual scroller only renders the rows
+ * near the viewport: for a cell outside it, scroll it into view first and wait
+ * for the scroll-driven re-render (scroll event, then one animation frame in
+ * grid.ts), so the keystroke is not lost.
+ */
+function _withDataCell(ri: number, ci: number, fn: (td: HTMLTableCellElement) => void): void {
+  const td = findDataCell(ri, ci);
+  if (td) { fn(td); return; }
+  selectSingleCell(ri, ci);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (isEditing()) { return; }
+    const anchor = state.selectionAnchor;
+    if (!anchor || anchor.ri !== ri || anchor.ci !== ci) { return; }
+    const later = findDataCell(ri, ci);
+    if (later) { fn(later); }
+  }));
 }
 
 const ARROW_DELTA: Record<string, readonly [number, number]> = {
@@ -63,6 +93,7 @@ export function wireGridKeyboard(): void {
 
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
     if (isEditing() || focusIsInput() || _hasOpenOverlay()) { return; }
+    if (_focusOnOtherControl(refs.gridContainer)) { return; }
     const anchor = state.selectionAnchor;
     if (!anchor || !state.lastMatrix) { return; }
 
@@ -83,38 +114,41 @@ export function wireGridKeyboard(): void {
 
     if (ev.key === 'Tab') {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) { return; }
+      const next = stepCellCoord(
+        anchor, 0, ev.shiftKey ? -1 : 1,
+        state.renderedRowIdx, state.renderedColIdx, true,
+      );
+      // At the first/last cell there is nowhere to go: let Tab move the focus
+      // out of the grid instead of swallowing it.
+      if (!next || (next.ri === anchor.ri && next.ci === anchor.ci)) { return; }
       ev.preventDefault();
-      _moveFrom(anchor.ri, anchor.ci, 0, ev.shiftKey ? -1 : 1, true);
+      selectSingleCell(next.ri, next.ci);
       return;
     }
 
     if (ev.key === 'F2') {
       if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) { return; }
       ev.preventDefault();
-      const td = findDataCell(anchor.ri, anchor.ci);
-      if (td) { startEdit(td, { caretAtEnd: true }); }
+      _withDataCell(anchor.ri, anchor.ci, (td) => startEdit(td, { caretAtEnd: true }));
       return;
     }
 
     if (ev.key === 'Enter') {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) { return; }
       ev.preventDefault();
-      if (ev.shiftKey) {
-        _moveFrom(anchor.ri, anchor.ci, -1, 0, false);
-        return;
-      }
-      const td = findDataCell(anchor.ri, anchor.ci);
-      if (td) { startEdit(td); }
+      _moveFrom(anchor.ri, anchor.ci, ev.shiftKey ? -1 : 1, 0, false);
       return;
     }
 
-    if (isTypeToEditKey(ev)) {
+    const typed = {
+      key: ev.key, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, altKey: ev.altKey,
+      isComposing: ev.isComposing, altGraph: ev.getModifierState?.('AltGraph') ?? false,
+    };
+    if (isTypeToEditKey(typed)) {
       ev.preventDefault();
       // Collapse any multi-cell selection to the anchor cell before editing, matching Excel.
-      const td = state.selection.size > 1
-        ? selectSingleCell(anchor.ri, anchor.ci)
-        : findDataCell(anchor.ri, anchor.ci);
-      if (td) { startEdit(td, { initialText: ev.key }); }
+      if (state.selection.size > 1) { selectSingleCell(anchor.ri, anchor.ci); }
+      _withDataCell(anchor.ri, anchor.ci, (td) => startEdit(td, { initialText: ev.key }));
     }
   });
 }

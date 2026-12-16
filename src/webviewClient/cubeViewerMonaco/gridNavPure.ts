@@ -62,15 +62,20 @@ export interface KeyLike {
   metaKey: boolean;
   altKey: boolean;
   isComposing?: boolean;
+  /** `getModifierState('AltGraph')`: the AltGr key is held. */
+  altGraph?: boolean;
 }
 
 /**
  * True when a keydown event represents a printable character that should start
  * Excel-style type-to-edit on the currently selected cell.
  * Excludes Space so pressing Space never silently overwrites a cell value with
- * whitespace (use Delete/Backspace to clear, or F2/Enter to edit in place).
+ * whitespace (use Delete/Backspace to clear, or F2 to edit in place).
+ * AltGr arrives as Ctrl+Alt on Windows; the characters it types (`~`, `@`, `|`
+ * on a German layout) are input, not a shortcut, so they still count.
  */
 export function isTypeToEditKey(ev: KeyLike): boolean {
-  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) { return false; }
+  if (ev.metaKey || ev.isComposing) { return false; }
+  if ((ev.ctrlKey || ev.altKey) && !ev.altGraph) { return false; }
   return ev.key.length === 1 && ev.key !== ' ';
 }
