@@ -32,6 +32,9 @@ vi.mock('../webviewClient/cubeViewerMonaco/dom', () => ({
   showToast: vi.fn(),
   refreshTdClassByValue: vi.fn(),
 }));
+vi.mock('../webviewClient/cubeViewerMonaco/selection', () => ({
+  moveSelection: vi.fn(),
+}));
 
 const { sendCellEditSpy } = vi.hoisted(() => ({ sendCellEditSpy: vi.fn() }));
 vi.mock('../webviewClient/cubeViewerMonaco/actions', () => ({

@@ -22,7 +22,7 @@ import { extendSelectionTo, findDataCell, getSelectionFocus, selectSingleCell } 
 import { isTypeToEditKey, stepCellCoord } from './gridNavPure';
 
 function _hasOpenOverlay(): boolean {
-  if (document.querySelector('.modal-overlay.visible')) { return true; }
+  if (document.querySelector('[aria-modal="true"], .modal-overlay.visible')) { return true; }
   if (document.querySelector('.title-combo-pop')) { return true; }
   const ctx = document.getElementById('ctx-menu');
   if (ctx && ctx.style.display === 'block') { return true; }
@@ -79,6 +79,7 @@ export function wireGridKeyboard(): void {
   // cell) opens the dropdown on a single click without interfering with normal
   // cell selection or drag-selection across the cell body.
   const refs = getRefs();
+  refs.gridContainer.tabIndex = 0;
   refs.gridContainer.addEventListener('click', (ev: MouseEvent) => {
     if (ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey || isEditing()) { return; }
     if (!state.selection || state.selection.size !== 1) { return; }

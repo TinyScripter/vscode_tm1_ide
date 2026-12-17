@@ -231,13 +231,6 @@ export function moveSelection(dr: number, dc: number, retried = false): void {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-/** The data cell at the selection anchor, if it is rendered. */
-export function anchorCell(): HTMLTableCellElement | null {
-  const a = state.selectionAnchor;
-  if (!a) return null;
-  return getRefs().gridContainer.querySelector<HTMLTableCellElement>(`td[data-ri="${a.ri}"][data-ci="${a.ci}"]`);
-}
-
 export function wireSelection(): void {
   const refs = getRefs();
 
