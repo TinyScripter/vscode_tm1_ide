@@ -208,6 +208,8 @@ export function buildCubeViewerL10n(): L10nMap {
     // ── View picker optgroups ─────────────────────────────────
     publicGroup: vscode.l10n.t('Public'),
     privateGroup: vscode.l10n.t('Private'),
+    // Chevron of the name field in the Save-View dialog (nameCombo.ts).
+    showExistingViews: vscode.l10n.t('Show existing views'),
 
     // ── Grid banners / counts ─────────────────────────────────
     cappedColsOnly: vscode.l10n.t('Display limited to {0} columns.'),

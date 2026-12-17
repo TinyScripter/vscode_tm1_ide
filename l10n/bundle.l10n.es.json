@@ -3541,5 +3541,7 @@
   "Size afterwards unknown": "Tamaño posterior desconocido",
   "More than {0} cells: switching on empty suppression is recommended.": "Más de {0} celdas: se recomienda activar la supresión de vacíos.",
   "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} celdas: puede tardar mucho y cargar mucho el servidor, incluso con supresión.",
-  "No dimension selected.": "No hay ninguna dimensión seleccionada."
+  "No dimension selected.": "No hay ninguna dimensión seleccionada.",
+  "Show existing views": "Mostrar las vistas existentes",
+  "Show existing subsets": "Mostrar los subconjuntos existentes"
 }

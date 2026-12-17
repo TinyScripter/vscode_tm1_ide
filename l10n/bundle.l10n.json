@@ -3541,5 +3541,7 @@
   "Size afterwards unknown": "Size afterwards unknown",
   "More than {0} cells: switching on empty suppression is recommended.": "More than {0} cells: switching on empty suppression is recommended.",
   "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} cells: this can take long and load the server heavily, even with suppression.",
-  "No dimension selected.": "No dimension selected."
+  "No dimension selected.": "No dimension selected.",
+  "Show existing views": "Show existing views",
+  "Show existing subsets": "Show existing subsets"
 }

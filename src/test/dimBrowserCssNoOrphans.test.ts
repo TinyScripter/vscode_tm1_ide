@@ -29,6 +29,8 @@ const CLIENT_DIR = path.resolve(__dirname, '..', 'webviewClient', 'dimensionBrow
 const ICONS_TS = path.resolve(__dirname, '..', 'webviews', 'webviewIcons.ts');
 // The subset picker's filterable dropdown builds its classes there.
 const COMBO_TS = path.resolve(__dirname, '..', 'webviewClient', '_shared', 'filterCombo.ts');
+// The save dialog's name field with suggestions builds its classes there.
+const NAME_COMBO_TS = path.resolve(__dirname, '..', 'webviewClient', '_shared', 'nameCombo.ts');
 
 /**
  * Classes that no module of this webview writes out literally:
@@ -84,6 +86,7 @@ describe('dimensionBrowserCss — no orphaned selectors', () => {
     buildDimensionBrowserBody(T, (n) => `<img data-icon="${n}">`),
     ohneKommentare(readDir(CLIENT_DIR)),
     ohneKommentare(fs.readFileSync(COMBO_TS, 'utf8')),
+    ohneKommentare(fs.readFileSync(NAME_COMBO_TS, 'utf8')),
     fs.readFileSync(ICONS_TS, 'utf8'),
   ].join('\n');
 

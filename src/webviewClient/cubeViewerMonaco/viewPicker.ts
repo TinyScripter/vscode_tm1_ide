@@ -74,8 +74,9 @@ export function populateViewSelect(rawViews: SavedView[]): void {
   // concern, and `state.knownViews` should carry the same order as the dropdown.
   const views = sortViewsForPicker(rawViews);
   // Retain the full list so the Save-View modal can default the priv/pub radio
-  // to how an existing view of the typed name was previously saved.
-  state.knownViews = views.map((v) => ({ name: v.name, isPrivate: !!v.isPrivate }));
+  // to how an existing view of the typed name was previously saved, and list
+  // the names (with the MDX mark) under its name field.
+  state.knownViews = views.map((v) => ({ name: v.name, isPrivate: !!v.isPrivate, isMdx: !!v.isMdx }));
   const sel = getRefs().viewSelect;
   const prev = sel.value;
   const parts: string[] = [`<option value="__none__">${escH(L.ownSelection)}</option>`];
