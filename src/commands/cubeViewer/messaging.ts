@@ -42,6 +42,8 @@ import { refreshInlineMdx } from './view';
 import { hierKey, splitHierKey } from '../../utils/hierKeyPure';
 import { readElementFormats, writeElementFormats } from '../../tm1Rest/elementFormatApi';
 import { fmtNumber } from '../../utils/displayFormat';
+import { mdxSetSize } from '../../tm1Rest/cubeExportApi';
+import type { DimElementSelection } from '../dimension/dimensionBrowser';
 
 /**
  * Injected context for every cube-viewer message handler (A4 dispatch table).
@@ -131,8 +133,19 @@ function _setCurrentView(
 export function clearPanelMessagingState(panelKey: string): void {
   _panelViewState.delete(panelKey);
   _panelViewIdentity.delete(panelKey);
+  _dimSelSnapshots.delete(panelKey);
   clearViewAxisWarnings(panelKey);
 }
+
+/**
+ * The panel's axis selections as they were before the last "unfold titles",
+ * for its undo (`applyDimSelections` with `snapshot`, `restoreDimSelections`).
+ * Held here and not in the webview: only the host knows which selections it
+ * has. A saved view's restored title subsets, for example, live in the webview
+ * alone, and the undo must not hand them to the host, or the next refresh would
+ * stop executing the saved view itself.
+ */
+const _dimSelSnapshots = new Map<string, Record<string, DimElementSelection>>();
 
 // ── Dispatch table ──────────────────────────────────────────────
 // Exhaustive over WebviewToHost: a missing `type` is a compile error.
@@ -269,6 +282,39 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     const selMap = _dimSelections.get(panelKey) ?? {};
     delete selMap[msg.dimName];
     _dimSelections.set(panelKey, selMap);
+  },
+
+  applyDimSelections: async (msg, ctx) => {
+    const { panelKey } = ctx;
+    const selMap = _dimSelections.get(panelKey) ?? {};
+    if (msg.snapshot) { _dimSelSnapshots.set(panelKey, structuredClone(selMap)); }
+    for (const [dimName, sel] of Object.entries(msg.selections)) {
+      if (sel) { selMap[dimName] = sel; } else { delete selMap[dimName]; }
+    }
+    _dimSelections.set(panelKey, selMap);
+  },
+
+  restoreDimSelections: async (_msg, ctx) => {
+    const { panelKey } = ctx;
+    const snap = _dimSelSnapshots.get(panelKey);
+    if (!snap) { return; }
+    _dimSelSnapshots.delete(panelKey);
+    _dimSelections.set(panelKey, snap);
+  },
+
+  countSets: async (msg, ctx) => {
+    const { panel, config } = ctx;
+    // One small query per set (only `Cardinality`, no members), all at once.
+    // A set the server rejects counts as unknown: the dialog then says so
+    // instead of failing as a whole.
+    const keys = Object.keys(msg.sets);
+    const sizes = await Promise.all(keys.map(async (k) => {
+      // The label only ever reaches the swallowed error, never the user.
+      try { return await mdxSetSize(config, msg.sets[k], 'count set'); } catch { return null; }
+    }));
+    const counts: Record<string, number | null> = {};
+    keys.forEach((k, i) => { counts[k] = sizes[i]; });
+    post(panel, { type: 'setCounts', counts, reqId: msg.reqId });
   },
 
   clearDimFilter: async (msg, ctx) => {

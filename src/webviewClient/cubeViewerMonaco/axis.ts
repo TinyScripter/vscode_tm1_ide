@@ -153,6 +153,21 @@ export function currentDimSubsetsAll(): Record<string, string[]> {
   return out;
 }
 
+/**
+ * Set expressions for the row+col dims whose selection IS an expression
+ * (`kind: 'expression'`), for `buildPivotedMdx#dimSets`. Rebuilt from names
+ * instead, such an axis would shrink to the members loaded so far — the N
+ * elements of an unfolded title, say, to one cell page.
+ */
+export function currentDimSetsAll(): Record<string, string> {
+  const out: Record<string, string> = {};
+  [...state.rowDims, ...state.colDims].forEach((d) => {
+    const sel = state.dimSelections[d];
+    if (sel?.kind === 'expression') { out[d] = sel.expression; }
+  });
+  return out;
+}
+
 function _currentDimElements(dim: string): string[] {
   // If user explicitly multi-selected header elements on this dim (Ctrl/Shift
   // click), use those — opening the dim browser then pre-selects exactly
@@ -558,6 +573,7 @@ function _tryLocalPivot(
       cube: state.cubeName,
       rowDims: state.rowDims, colDims: state.colDims, titleDims: state.titleDims,
       dimSubsets: currentDimSubsetsAll(),
+      dimSets: currentDimSetsAll(),
       titleAssignments,
       suppressRows: isToggleOn(r.chkSuppRows),
       suppressCols: isToggleOn(r.chkSuppCols),

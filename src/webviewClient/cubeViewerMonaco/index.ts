@@ -25,6 +25,7 @@ import { wireGridKeyboard } from './gridKeyboard';
 import { wireMdxButton } from './mdxView';
 import { wirePaste } from './paste';
 import { wireClear } from './clear';
+import { wireTitleUnfold } from './titleUnfold';
 
 function bootstrap(): void {
   initDomRefs();
@@ -42,6 +43,7 @@ function bootstrap(): void {
   wirePaste();
   wireClear();
   wireMdxButton();
+  wireTitleUnfold();
   // Signal extension that all message handlers are wired — triggers initData re-send if it was lost
   vscode.postMessage({ type: 'webviewReady' });
 }

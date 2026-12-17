@@ -273,6 +273,8 @@ export type HostToWebview =
    *  `def: null` means "this cell has no picklist", not "empty list":
    *  the editor then falls back to the free-text field. */
   | { type: 'cellPicklistDef'; def: string | null; reqId: number }
+  /** Reply to `countSets`: member count per key, `null` where the server could not say. */
+  | { type: 'setCounts'; counts: Record<string, number | null>; reqId: number }
   | { type: 'elementFormats'; dimName: string; raw: Record<string, string>; error?: string; reqId: number }
   | { type: 'elementFormatsWritten'; ok: boolean; cancelled?: boolean; error?: string; reqId: number };
 
@@ -445,6 +447,16 @@ export type WebviewToHost =
    * real view over 10 minutes. `reqId` as for `resolvePicklist`.
    */
   | { type: 'fetchCellPicklist'; coordinates: string[]; dimensions: string[]; reqId: number }
+  /** Count the members of each MDX set (key → set expression); answered by `setCounts`. */
+  | { type: 'countSets'; sets: Record<string, string>; reqId: number }
+  /**
+   * Record several axis selections at once, without a refresh of its own
+   * (`null` removes one). The caller refreshes afterwards. `snapshot` first
+   * keeps a copy of the panel's selections for `restoreDimSelections`.
+   */
+  | { type: 'applyDimSelections'; selections: Record<string, DimSelection | null>; snapshot?: boolean }
+  /** Put back the selections kept by the last `applyDimSelections` with `snapshot`. */
+  | { type: 'restoreDimSelections' }
   /** Format dialog: stored `Format` attribute values (prefix included) of these elements. */
   | { type: 'readElementFormats'; dimName: string; elements: string[]; reqId: number }
   /** Format dialog: write `Format` (prefix included, '' clears) after a confirmation on the host. */

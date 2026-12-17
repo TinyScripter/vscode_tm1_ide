@@ -126,7 +126,12 @@ vi.mock('../commands/mdx/mdxRunner', () => ({
   MdxRunnerManager: { openWithMdx: vi.fn() },
 }));
 
+vi.mock('../tm1Rest/cubeExportApi', () => ({
+  mdxSetSize: vi.fn(),
+}));
+
 import { _handleMessage, clearPanelMessagingState } from '../commands/cubeViewer/messaging';
+import { mdxSetSize } from '../tm1Rest/cubeExportApi';
 import { _dimSelections, _activeInlineMdx, _cellsets, _panels, runSerializedRefresh } from '../commands/cubeViewer/state';
 import {
   hasPicklistCube, fetchElementPicklists, fetchRulePicklists, fetchCellPicklist,
@@ -1382,5 +1387,70 @@ describe('_handleMessage — cubeViewer', () => {
     // `_panels` does not know the panel (any more) — exactly the state after dispose.
     await call(panel, { type: 'resolvePicklist', def: 'static:A', reqId: 1 });
     expect(posted(panel)).toEqual([]);
+  });
+
+  // ─── unfold titles: batch selections, undo snapshot, set counts ───────────
+
+  it('applyDimSelections — records all selections at once, without posting', async () => {
+    _dimSelections.set(PANEL_KEY, { Region: { kind: 'elements', names: ['North'] }, Year: { kind: 'all' } });
+    const panel = makePanel();
+    await call(panel, {
+      type: 'applyDimSelections',
+      selections: {
+        Region: { kind: 'elements', names: ['North', 'South'] },
+        Product: { kind: 'expression', expression: '{TM1FILTERBYLEVEL({TM1SUBSETALL([Product].[Product])}, 0)}' },
+        Year: null,
+      },
+    });
+    expect(_dimSelections.get(PANEL_KEY)).toEqual({
+      Region: { kind: 'elements', names: ['North', 'South'] },
+      Product: { kind: 'expression', expression: '{TM1FILTERBYLEVEL({TM1SUBSETALL([Product].[Product])}, 0)}' },
+    });
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('restoreDimSelections — puts back exactly the map from before the snapshot', async () => {
+    _dimSelections.set(PANEL_KEY, { Region: { kind: 'elements', names: ['North'] } });
+    const panel = makePanel();
+    await call(panel, {
+      type: 'applyDimSelections', snapshot: true,
+      selections: { Region: { kind: 'elements', names: ['North', 'South'] }, Product: { kind: 'elements', names: ['P1'] } },
+    });
+    await call(panel, { type: 'restoreDimSelections' });
+    // A dimension the host did not know before (a restored title subset lives
+    // only in the webview) must not appear after the undo.
+    expect(_dimSelections.get(PANEL_KEY)).toEqual({ Region: { kind: 'elements', names: ['North'] } });
+    // The snapshot is used up: a second undo changes nothing.
+    _dimSelections.set(PANEL_KEY, { Other: { kind: 'all' } });
+    await call(panel, { type: 'restoreDimSelections' });
+    expect(_dimSelections.get(PANEL_KEY)).toEqual({ Other: { kind: 'all' } });
+  });
+
+  it('restoreDimSelections — the snapshot is not shared with later edits of the live map', async () => {
+    _dimSelections.set(PANEL_KEY, { Region: { kind: 'elements', names: ['North'] } });
+    const panel = makePanel();
+    await call(panel, { type: 'applyDimSelections', snapshot: true, selections: {} });
+    (_dimSelections.get(PANEL_KEY)!.Region as { names: string[] }).names.push('South');
+    await call(panel, { type: 'restoreDimSelections' });
+    expect(_dimSelections.get(PANEL_KEY)).toEqual({ Region: { kind: 'elements', names: ['North'] } });
+  });
+
+  it('clearPanelMessagingState — drops the undo snapshot of the panel', async () => {
+    _dimSelections.set(PANEL_KEY, { Region: { kind: 'all' } });
+    const panel = makePanel();
+    await call(panel, { type: 'applyDimSelections', snapshot: true, selections: { Region: null } });
+    clearPanelMessagingState(PANEL_KEY);
+    await call(panel, { type: 'restoreDimSelections' });
+    expect(_dimSelections.get(PANEL_KEY)).toEqual({});
+  });
+
+  it('countSets — counts every set, an unanswerable one as null', async () => {
+    (mdxSetSize as ReturnType<typeof vi.fn>).mockImplementation(async (_cfg: unknown, mdx: string) => {
+      if (mdx === 'bad') { throw new Error('HTTP 400'); }
+      return 42;
+    });
+    const panel = makePanel();
+    await call(panel, { type: 'countSets', sets: { a: '{x}', b: 'bad' }, reqId: 3 });
+    expect(posted(panel)).toEqual([{ type: 'setCounts', counts: { a: 42, b: null }, reqId: 3 }]);
   });
 });

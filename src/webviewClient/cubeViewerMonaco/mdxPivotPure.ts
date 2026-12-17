@@ -34,20 +34,27 @@ export interface PivotMdxInput {
   titleDims: string[];
   /** Current members per row/col dim; empty/absent → all members. */
   dimSubsets: Record<string, string[]>;
+  /**
+   * Finished set expressions per row/col dim; win over `dimSubsets`. For an
+   * axis chosen as an EXPRESSION (N elements, a filter from the Dimension
+   * Browser): as names it would shrink to the members loaded so far.
+   */
+  dimSets?: Record<string, string>;
   /** Single member per title dim. */
   titleAssignments: Record<string, string>;
   suppressRows: boolean;
   suppressCols: boolean;
 }
 
-function axisExpr(dims: string[], dimSubsets: Record<string, string[]>): string {
+function axisExpr(dims: string[], dimSubsets: Record<string, string[]>, dimSets: Record<string, string>): string {
   if (dims.length === 0) { return '{}'; }
-  return crossjoinAll(dims.map((d) => dimSet(d, dimSubsets[d])));
+  return crossjoinAll(dims.map((d) => dimSets[d] ?? dimSet(d, dimSubsets[d])));
 }
 
 export function buildPivotedMdx(inp: PivotMdxInput): string {
-  const rowSet = axisExpr(inp.rowDims, inp.dimSubsets);
-  const colSet = axisExpr(inp.colDims, inp.dimSubsets);
+  const sets = inp.dimSets ?? {};
+  const rowSet = axisExpr(inp.rowDims, inp.dimSubsets, sets);
+  const colSet = axisExpr(inp.colDims, inp.dimSubsets, sets);
 
   const titleMembers = inp.titleDims
     .filter((d) => inp.titleAssignments[d])

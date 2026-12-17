@@ -3525,5 +3525,21 @@
   "TM1 Server Jobs": "Job del server TM1",
   "1 process": "1 processo",
   "Export 1 process as .pro — choose target folder": "Esporta 1 processo come .pro — scegli la cartella di destinazione",
-  "Last day": "Ultimo giorno"
+  "Last day": "Ultimo giorno",
+  "Unfold": "Espandi",
+  "Move the title dimensions onto rows or columns": "Sposta le dimensioni del titolo su righe o colonne",
+  "Undo unfold": "Annulla espansione",
+  "Put the title dimensions back as they were before unfolding": "Riporta le dimensioni del titolo com'erano prima dell'espansione",
+  "Move title dimensions": "Sposta dimensioni del titolo",
+  "Current selection": "Selezione corrente",
+  "N elements under the current selection": "Elementi N sotto la selezione corrente",
+  "All N elements of the dimension": "Tutti gli elementi N della dimensione",
+  "no element selected": "nessun elemento selezionato",
+  "stays in the titles": "resta nei titoli",
+  "counting…": "conteggio…",
+  "Afterwards up to {0} rows × {1} columns": "Dopo fino a {0} righe × {1} colonne",
+  "Size afterwards unknown": "Dimensione successiva sconosciuta",
+  "More than {0} cells: empty suppression is required.": "Più di {0} celle: la soppressione dei vuoti è obbligatoria.",
+  "{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.": "{0} celle: troppe, anche con la soppressione. Lascia alcune dimensioni nei titoli o scegli meno elementi.",
+  "No dimension selected.": "Nessuna dimensione selezionata."
 }

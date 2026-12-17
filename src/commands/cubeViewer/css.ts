@@ -116,6 +116,50 @@ export const CUBE_VIEWER_CSS = `
       padding: 3px 7px; border-radius: 4px;
       background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
     }
+    /* Unfold titles (titleUnfold.ts): button in the title zone, its popover
+       and the undo button. Without a title dimension there is nothing to
+       unfold, so the button goes; .icon-btn would beat the hidden attribute. */
+    .title-zone .unfold-titles-btn, .title-zone .unfold-undo-btn {
+      min-height: 28px; padding: 4px 10px; border-radius: 6px; font-size: 12px; flex-shrink: 0;
+    }
+    #zone-titles:not(:has(.title-chip-group)) .unfold-titles-btn,
+    .title-zone .unfold-undo-btn[hidden] { display: none; }
+    .unfold-pop {
+      position: fixed; z-index: 2000;
+      background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+      color: var(--vscode-foreground);
+      border: 1px solid var(--vscode-editorWidget-border, var(--cv-grid-line-strong));
+      border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      padding: 12px 14px; min-width: 360px; max-width: min(560px, 96vw);
+      font-size: 12px;
+    }
+    .unfold-pop h3 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
+    .unfold-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+    .unfold-key {
+      width: 72px; flex-shrink: 0; color: var(--vscode-descriptionForeground);
+    }
+    .unfold-radios label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .unfold-mode-list { display: flex; flex-direction: column; gap: 4px; }
+    .unfold-dims {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 4px 10px; align-items: center;
+      max-height: 40vh; overflow: auto;
+      border-top: 1px solid var(--cv-grid-line); border-bottom: 1px solid var(--cv-grid-line);
+      padding: 6px 0; margin: 4px 0 8px;
+    }
+    .unfold-dim { display: contents; cursor: pointer; }
+    .unfold-dim-name, .unfold-dim-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .unfold-dim-cur { color: var(--vscode-descriptionForeground); }
+    .unfold-dim-count { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .unfold-dim.unfold-off .unfold-dim-name,
+    .unfold-dim.unfold-off .unfold-dim-cur,
+    .unfold-dim.unfold-off .unfold-dim-count { opacity: 0.55; }
+    .unfold-estimate { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+    .unfold-suppress { align-items: center; gap: 4px; cursor: pointer; }
+    .unfold-note { color: var(--vscode-editorWarning-foreground, #cca700); margin-bottom: 4px; }
+    .unfold-note.unfold-block { color: var(--vscode-errorForeground, #f48771); }
+    .unfold-pop .modal-actions { margin-top: 10px; }
+    .unfold-pop .modal-actions button:disabled { opacity: 0.45; cursor: default; }
     .suppress-group {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 2px; border-radius: 7px;

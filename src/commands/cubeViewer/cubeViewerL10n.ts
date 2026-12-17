@@ -40,6 +40,28 @@ export function buildCubeViewerL10n(): L10nMap {
     rows: vscode.l10n.t('Rows'),
     cols: vscode.l10n.t('Columns'),
 
+    // ── Unfold titles (titleUnfold.ts) ────────────────────────
+    unfoldTitles: vscode.l10n.t('Unfold'),
+    unfoldTitlesTitle: vscode.l10n.t('Move the title dimensions onto rows or columns'),
+    unfoldUndo: vscode.l10n.t('Undo unfold'),
+    unfoldUndoTitle: vscode.l10n.t('Put the title dimensions back as they were before unfolding'),
+    unfoldHeading: vscode.l10n.t('Move title dimensions'),
+    unfoldTarget: vscode.l10n.t('Target'),
+    unfoldElements: vscode.l10n.t('Elements'),
+    unfoldModeSelection: vscode.l10n.t('Current selection'),
+    unfoldModeLeavesUnder: vscode.l10n.t('N elements under the current selection'),
+    unfoldModeAllLeaves: vscode.l10n.t('All N elements of the dimension'),
+    unfoldElementsN: vscode.l10n.t('{0} elements'),
+    unfoldNoElement: vscode.l10n.t('no element selected'),
+    unfoldStaysTitle: vscode.l10n.t('stays in the titles'),
+    unfoldCounting: vscode.l10n.t('counting…'),
+    unfoldEstimate: vscode.l10n.t('Afterwards up to {0} rows × {1} columns'),
+    unfoldEstimateUnknown: vscode.l10n.t('Size afterwards unknown'),
+    unfoldNeedsSuppression: vscode.l10n.t('More than {0} cells: empty suppression is required.'),
+    unfoldTooLarge: vscode.l10n.t('{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.'),
+    unfoldNothing: vscode.l10n.t('No dimension selected.'),
+    unfoldApply: vscode.l10n.t('Apply'),
+
     // ── Loading / placeholder ─────────────────────────────────
     loading: vscode.l10n.t('Loading…'),
     placeholder: vscode.l10n.t('Drag dimensions onto rows / columns, then click “Refresh”'),
