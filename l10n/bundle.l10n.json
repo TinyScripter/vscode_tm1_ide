@@ -3539,7 +3539,7 @@
   "counting…": "counting…",
   "Afterwards up to {0} rows × {1} columns": "Afterwards up to {0} rows × {1} columns",
   "Size afterwards unknown": "Size afterwards unknown",
-  "More than {0} cells: empty suppression is required.": "More than {0} cells: empty suppression is required.",
-  "{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.": "{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.",
+  "More than {0} cells: switching on empty suppression is recommended.": "More than {0} cells: switching on empty suppression is recommended.",
+  "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} cells: this can take long and load the server heavily, even with suppression.",
   "No dimension selected.": "No dimension selected."
 }

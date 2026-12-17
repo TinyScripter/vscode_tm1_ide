@@ -57,8 +57,8 @@ export function buildCubeViewerL10n(): L10nMap {
     unfoldCounting: vscode.l10n.t('counting…'),
     unfoldEstimate: vscode.l10n.t('Afterwards up to {0} rows × {1} columns'),
     unfoldEstimateUnknown: vscode.l10n.t('Size afterwards unknown'),
-    unfoldNeedsSuppression: vscode.l10n.t('More than {0} cells: empty suppression is required.'),
-    unfoldTooLarge: vscode.l10n.t('{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.'),
+    unfoldSuggestSuppression: vscode.l10n.t('More than {0} cells: switching on empty suppression is recommended.'),
+    unfoldVeryLarge: vscode.l10n.t('{0} cells: this can take long and load the server heavily, even with suppression.'),
     unfoldNothing: vscode.l10n.t('No dimension selected.'),
     unfoldApply: vscode.l10n.t('Apply'),
 

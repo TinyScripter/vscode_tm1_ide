@@ -157,7 +157,7 @@ export const CUBE_VIEWER_CSS = `
     .unfold-estimate { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
     .unfold-suppress { align-items: center; gap: 4px; cursor: pointer; }
     .unfold-note { color: var(--vscode-editorWarning-foreground, #cca700); margin-bottom: 4px; }
-    .unfold-note.unfold-block { color: var(--vscode-errorForeground, #f48771); }
+    .unfold-note.unfold-strong { font-weight: 600; }
     .unfold-pop .modal-actions { margin-top: 10px; }
     .unfold-pop .modal-actions button:disabled { opacity: 0.45; cursor: default; }
     .suppress-group {

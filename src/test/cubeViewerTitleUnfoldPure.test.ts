@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   allLeavesExpr, computeUnfoldAxes, estimateUnfold, localCount, unfoldSelectionFor,
-  UNFOLD_HARD_LIMIT, UNFOLD_SUPPRESS_REQUIRED_ABOVE,
+  UNFOLD_SUPPRESS_SUGGESTED_ABOVE, UNFOLD_WARN_ABOVE,
 } from '../webviewClient/cubeViewerMonaco/titleUnfoldPure';
 import { buildPivotedMdx } from '../webviewClient/cubeViewerMonaco/mdxPivotPure';
 
@@ -79,36 +79,41 @@ describe('localCount', () => {
 });
 
 describe('estimateUnfold', () => {
+  const quiet = { suggestSuppression: false, veryLarge: false };
+
   it('multiplies only the target axis', () => {
-    expect(estimateUnfold(10, 4, 'rows', [3, 5], false)).toEqual({ rows: 150, cols: 4, cells: 600, verdict: 'ok' });
-    expect(estimateUnfold(10, 4, 'cols', [3, 5], false)).toEqual({ rows: 10, cols: 60, cells: 600, verdict: 'ok' });
+    expect(estimateUnfold(10, 4, 'rows', [3, 5], false)).toEqual({ rows: 150, cols: 4, cells: 600, ...quiet });
+    expect(estimateUnfold(10, 4, 'cols', [3, 5], false)).toEqual({ rows: 10, cols: 60, cells: 600, ...quiet });
   });
 
-  it('one unknown count makes the size unknown — and unknown never blocks', () => {
-    expect(estimateUnfold(10, 4, 'rows', [3, null], false)).toEqual({ rows: null, cols: 4, cells: null, verdict: 'unknown' });
-    expect(estimateUnfold(null, 4, 'rows', [3], false).verdict).toBe('unknown');
+  it('one unknown count makes the size unknown, without any hint', () => {
+    expect(estimateUnfold(10, 4, 'rows', [3, null], false)).toEqual({ rows: null, cols: 4, cells: null, ...quiet });
+    expect(estimateUnfold(null, 4, 'rows', [3], false).cells).toBeNull();
   });
 
-  it('above the suppression threshold: needs suppression, fine with it', () => {
-    const n = UNFOLD_SUPPRESS_REQUIRED_ABOVE + 1;
-    expect(estimateUnfold(1, 1, 'rows', [n], false).verdict).toBe('needsSuppression');
-    expect(estimateUnfold(1, 1, 'rows', [n], true).verdict).toBe('ok');
-    expect(estimateUnfold(1, 1, 'rows', [UNFOLD_SUPPRESS_REQUIRED_ABOVE], false).verdict).toBe('ok');
+  it('above the suppression threshold: recommends suppression while it is off', () => {
+    const n = UNFOLD_SUPPRESS_SUGGESTED_ABOVE + 1;
+    expect(estimateUnfold(1, 1, 'rows', [n], false).suggestSuppression).toBe(true);
+    expect(estimateUnfold(1, 1, 'rows', [n], true).suggestSuppression).toBe(false);
+    expect(estimateUnfold(1, 1, 'rows', [UNFOLD_SUPPRESS_SUGGESTED_ABOVE], false).suggestSuppression).toBe(false);
   });
 
-  it('above the hard limit: refused even with suppression', () => {
-    expect(estimateUnfold(1000, 1000, 'rows', [1001], true).verdict).toBe('tooLarge');
-    expect(estimateUnfold(1, 1, 'rows', [UNFOLD_HARD_LIMIT], true).verdict).toBe('ok');
+  it('above the warning threshold: warns, suppressed or not', () => {
+    // Over 9 billion nominal cells ran fine on a sparse live cube: a warning, no block.
+    const e = estimateUnfold(1000, 1000, 'rows', [9001], true);
+    expect(e).toMatchObject({ cells: 9_001_000_000, veryLarge: true, suggestSuppression: false });
+    expect(estimateUnfold(1000, 1000, 'rows', [9001], false)).toMatchObject({ veryLarge: true, suggestSuppression: true });
+    expect(estimateUnfold(1, 1, 'rows', [UNFOLD_WARN_ABOVE], true).veryLarge).toBe(false);
   });
 
   it('saturates instead of overflowing', () => {
     const e = estimateUnfold(1e6, 1e6, 'rows', [1e6, 1e6, 1e6], true);
     expect(e.cells).toBe(Number.MAX_SAFE_INTEGER);
-    expect(e.verdict).toBe('tooLarge');
+    expect(e.veryLarge).toBe(true);
   });
 
   it('no dimension chosen: the grid as it is', () => {
-    expect(estimateUnfold(7, 3, 'rows', [], false)).toEqual({ rows: 7, cols: 3, cells: 21, verdict: 'ok' });
+    expect(estimateUnfold(7, 3, 'rows', [], false)).toEqual({ rows: 7, cols: 3, cells: 21, ...quiet });
   });
 });
 

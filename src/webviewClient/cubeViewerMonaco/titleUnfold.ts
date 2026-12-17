@@ -21,7 +21,7 @@ import { _dispElem } from './gridLabels';
 import { splitHierKey } from '../../utils/hierKeyPure';
 import {
   computeUnfoldAxes, estimateUnfold, localCount, unfoldSelectionFor,
-  UNFOLD_SUPPRESS_REQUIRED_ABOVE,
+  UNFOLD_SUPPRESS_SUGGESTED_ABOVE,
   type UnfoldMode, type UnfoldTarget,
 } from './titleUnfoldPure';
 
@@ -250,13 +250,8 @@ function _openPopover(anchor: HTMLElement): void {
     const size = _gridSize();
     const toggleOn = isToggleOn(suppressToggle());
     const suppressDefault = toggleOn || _mode !== 'selection';
-    let suppress = suppressChoice ?? suppressDefault;
-    let est = estimateUnfold(size.rows, size.cols, _target, counts, suppress);
-    const forced = est.verdict === 'needsSuppression';
-    if (forced) {
-      suppress = true;
-      est = estimateUnfold(size.rows, size.cols, _target, counts, true);
-    }
+    const suppress = suppressChoice ?? suppressDefault;
+    const est = estimateUnfold(size.rows, size.cols, _target, counts, suppress);
 
     const estEl = document.createElement('div');
     estEl.className = 'unfold-estimate';
@@ -271,23 +266,22 @@ function _openPopover(anchor: HTMLElement): void {
     const sup = document.createElement('input');
     sup.type = 'checkbox';
     sup.checked = suppress;
-    sup.disabled = forced;
     sup.addEventListener('change', () => { suppressChoice = sup.checked; render(); });
     supRow.appendChild(sup);
     supRow.appendChild(document.createTextNode(` ${_target === 'rows' ? L.suppressRowsTitle : L.suppressColsTitle}`));
     el.appendChild(supRow);
 
-    const note = document.createElement('div');
-    note.className = 'unfold-note';
-    if (est.verdict === 'tooLarge' && est.cells !== null) {
-      note.classList.add('unfold-block');
-      note.textContent = fmt(L, 'unfoldTooLarge', _fmtN(est.cells));
-    } else if (forced) {
-      note.textContent = fmt(L, 'unfoldNeedsSuppression', _fmtN(UNFOLD_SUPPRESS_REQUIRED_ABOVE));
-    } else if (chosen === 0) {
-      note.textContent = L.unfoldNothing;
+    // Hints only: the user knows the cube's sparsity, the nominal size does not.
+    const notes: Array<[string, boolean]> = [];
+    if (est.veryLarge && est.cells !== null) { notes.push([fmt(L, 'unfoldVeryLarge', _fmtN(est.cells)), true]); }
+    if (est.suggestSuppression) { notes.push([fmt(L, 'unfoldSuggestSuppression', _fmtN(UNFOLD_SUPPRESS_SUGGESTED_ABOVE)), false]); }
+    if (chosen === 0) { notes.push([L.unfoldNothing, false]); }
+    for (const [text, strong] of notes) {
+      const note = document.createElement('div');
+      note.className = strong ? 'unfold-note unfold-strong' : 'unfold-note';
+      note.textContent = text;
+      el.appendChild(note);
     }
-    if (note.textContent) { el.appendChild(note); }
 
     const actions = document.createElement('div');
     actions.className = 'modal-actions';
@@ -299,7 +293,7 @@ function _openPopover(anchor: HTMLElement): void {
     apply.type = 'button';
     apply.className = 'primary';
     apply.textContent = L.unfoldApply;
-    apply.disabled = chosen === 0 || pending || est.verdict === 'tooLarge';
+    apply.disabled = chosen === 0 || pending;
     apply.addEventListener('click', () => {
       const picked: Record<string, DimSelection> = {};
       dims.forEach((d, i) => { const s = sels[i]; if (s && !excluded.has(d)) { picked[d] = s; } });

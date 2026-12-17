@@ -24,18 +24,19 @@ export type UnfoldMode = 'selection' | 'leavesUnder' | 'allLeaves';
 export type UnfoldTarget = 'rows' | 'cols';
 
 /**
- * Above this many cells (rows × columns, nominal) empty suppression is
- * mandatory. Same figure as the host's `viewSizeGuard` TUPLE_LIMIT, which
- * refuses such an unsuppressed layout anyway — but only for whole dimensions,
- * not for the expressions this feature puts on the axis.
+ * Above this many cells (rows × columns, nominal) without empty suppression
+ * the dialog recommends switching it on. Same figure as the host's
+ * `viewSizeGuard` TUPLE_LIMIT. A recommendation only: the user decides.
  */
-export const UNFOLD_SUPPRESS_REQUIRED_ABOVE = 5_000_000;
+export const UNFOLD_SUPPRESS_SUGGESTED_ABOVE = 5_000_000;
 
 /**
- * Above this many cells the layout is refused even with suppression: TM1 still
- * has to walk the cross join to find the populated tuples.
+ * Above this many cells the dialog warns even with suppression, as TM1 still
+ * has to walk the cross join to find the populated tuples. A warning only: on
+ * a sparse cube far larger nominal sizes run fine (over 9 billion cells
+ * measured on a live server).
  */
-export const UNFOLD_HARD_LIMIT = 1_000_000_000;
+export const UNFOLD_WARN_ABOVE = 1_000_000_000;
 
 /** The level-0 members of a set, each once. */
 function _leavesOf(set: string): string {
@@ -89,15 +90,16 @@ function _mul(a: number, b: number): number {
   return a > Number.MAX_SAFE_INTEGER / b ? Number.MAX_SAFE_INTEGER : a * b;
 }
 
-export type UnfoldVerdict = 'ok' | 'unknown' | 'needsSuppression' | 'tooLarge';
-
 export interface UnfoldEstimate {
   /** Row tuples after the move, `null` when any factor is unknown. */
   rows: number | null;
   cols: number | null;
   /** rows × cols, `null` when unknown. */
   cells: number | null;
-  verdict: UnfoldVerdict;
+  /** Large and unsuppressed: recommend suppression. Never blocks. */
+  suggestSuppression: boolean;
+  /** Very large, suppressed or not: warn. Never blocks. */
+  veryLarge: boolean;
 }
 
 /**
@@ -120,12 +122,11 @@ export function estimateUnfold(
   const rows = target === 'rows' ? grow(rowsNow) : rowsNow;
   const cols = target === 'cols' ? grow(colsNow) : colsNow;
   const cells = rows === null || cols === null ? null : _mul(rows, cols);
-  let verdict: UnfoldVerdict;
-  if (cells === null) { verdict = 'unknown'; }
-  else if (cells > UNFOLD_HARD_LIMIT) { verdict = 'tooLarge'; }
-  else if (cells > UNFOLD_SUPPRESS_REQUIRED_ABOVE && !suppress) { verdict = 'needsSuppression'; }
-  else { verdict = 'ok'; }
-  return { rows, cols, cells, verdict };
+  return {
+    rows, cols, cells,
+    suggestSuppression: cells !== null && cells > UNFOLD_SUPPRESS_SUGGESTED_ABOVE && !suppress,
+    veryLarge: cells !== null && cells > UNFOLD_WARN_ABOVE,
+  };
 }
 
 export interface UnfoldAxes { rowDims: string[]; colDims: string[]; titleDims: string[] }

@@ -3539,7 +3539,7 @@
   "counting…": "liczenie…",
   "Afterwards up to {0} rows × {1} columns": "Potem do {0} wierszy × {1} kolumn",
   "Size afterwards unknown": "Rozmiar po zmianie nieznany",
-  "More than {0} cells: empty suppression is required.": "Ponad {0} komórek: pomijanie pustych jest wymagane.",
-  "{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.": "{0} komórek: za dużo, nawet z pomijaniem. Zostaw wymiary w tytułach albo wybierz mniej elementów.",
+  "More than {0} cells: switching on empty suppression is recommended.": "Ponad {0} komórek: zalecane jest włączenie pomijania pustych.",
+  "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} komórek: może to długo trwać i mocno obciążyć serwer, nawet z pomijaniem.",
   "No dimension selected.": "Nie wybrano żadnego wymiaru."
 }

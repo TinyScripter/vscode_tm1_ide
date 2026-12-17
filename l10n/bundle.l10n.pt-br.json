@@ -3539,7 +3539,7 @@
   "counting…": "contando…",
   "Afterwards up to {0} rows × {1} columns": "Depois até {0} linhas × {1} colunas",
   "Size afterwards unknown": "Tamanho posterior desconhecido",
-  "More than {0} cells: empty suppression is required.": "Mais de {0} células: a supressão de vazios é obrigatória.",
-  "{0} cells: too many, even with suppression. Leave dimensions in the titles or pick fewer elements.": "{0} células: demais, mesmo com supressão. Deixe dimensões nos títulos ou escolha menos elementos.",
+  "More than {0} cells: switching on empty suppression is recommended.": "Mais de {0} células: recomenda-se ligar a supressão de vazios.",
+  "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} células: pode demorar muito e sobrecarregar o servidor, mesmo com supressão.",
   "No dimension selected.": "Nenhuma dimensão selecionada."
 }
