@@ -144,7 +144,8 @@ export function registerServerCommands(ctx: ActivationContext): void {
       await disconnect(context, serverId);
       vscode.window.showInformationMessage(vscode.l10n.t('TM1: Disconnected from "{0}"', profile?.name ?? serverId));
     }),
-    vscode.commands.registerCommand('tm1.server.refresh', (node: Tm1TreeNode) => {
+    vscode.commands.registerCommand('tm1.server.refresh', (node?: Tm1TreeNode) => {
+      if (!node?.meta) { return; }
       treeDataProvider.refreshNode(node);
     }),
     vscode.commands.registerCommand('tm1.server.openConfig', wrap(vscode.l10n.t('Configuration'), async (node?: Tm1TreeNode) => {

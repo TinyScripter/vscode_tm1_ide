@@ -451,11 +451,12 @@ function throwSetError(res: { statusCode: number; body: string }): never {
  * rows. The ordinal comes from the BODY (`Ordinal`) — it is the key of the
  * `Location: MemberSets(n)` header, which the transport does not pass on.
  * `handle` is `null` when the server sent none; the rows are valid anyway.
+ * `total` is the set's cardinality, -1 when the server names none.
  */
 export async function createMemberSet(
   mdx: string, top: number, config: Tm1Config, chain: ChainProjection = { kind: 'name' },
   alias?: string, rowAttrs: readonly string[] = [], extras: RowExtras = {},
-): Promise<{ rows: AnswerRow[]; handle: MemberSetHandle | null }> {
+): Promise<{ rows: AnswerRow[]; handle: MemberSetHandle | null; total: number }> {
   const requested = alias ? [alias, ...rowAttrs] : rowAttrs;
   const res = await apiRequest(
     'POST', `ExecuteMDXSetExpression?$select=Ordinal,Cardinality&$expand=Tuples($top=${top};${tuplesExpand(chain, requested, extras)})`,
@@ -467,6 +468,9 @@ export async function createMemberSet(
   return {
     rows: parseSetAnswer(json, alias, rowAttrs, extras),
     handle: typeof json.Ordinal === 'number' ? { ordinal: json.Ordinal, session: sessionTag(config) } : null,
+    // The whole set is evaluated here (no window), so this is its total — the
+    // same number `fetchViewCount` would ask for in a second evaluation.
+    total: typeof json.Cardinality === 'number' ? json.Cardinality : -1,
   };
 }
 

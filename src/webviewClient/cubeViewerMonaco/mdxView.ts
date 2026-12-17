@@ -52,7 +52,7 @@ function _getReadValue(text: HTMLTextAreaElement): string {
  * the helper only rebuilds the MDX after a local narrowing.
  * Safe to call before `wireMdxButton` returns — element lookups are re-done each time.
  */
-export function openMdxModal(initial?: string): void {
+function openMdxModal(initial?: string): void {
   const overlay = document.getElementById('mdx-modal') as HTMLElement | null;
   const text = document.getElementById('mdx-text') as HTMLTextAreaElement | null;
   const editorMount = document.getElementById('mdx-editor') as HTMLElement | null;

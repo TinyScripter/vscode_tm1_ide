@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { clearDraft, loadDraft, type ProcessDraft } from './draftStore';
 import { getExtensionContext } from '../../utils/extensionContext';
+import { fmtDateTime } from '../../utils/displayFormat';
 
 /**
  * Offers back the unsaved content of a process editor that was closed dirty.
@@ -21,7 +22,7 @@ export async function offerDraftRecovery(
   const DISCARD = vscode.l10n.t('Discard');
   const answer = await vscode.window.showWarningMessage(
     vscode.l10n.t('"{0}" has unsaved changes from {1}. Restore them?',
-      processName, new Date(draft.savedAt).toLocaleString()),
+      processName, fmtDateTime(draft.savedAt)),
     { modal: true },
     RESTORE, DISCARD,
   );

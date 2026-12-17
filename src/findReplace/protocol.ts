@@ -23,4 +23,6 @@ export type WebviewToHost =
 /** Extension → webview. */
 export type HostToWebview =
   | { type: 'results'; groups: ObjectGroup[]; unreadable: string[] }
-  | { type: 'report'; report: ApplyReport };
+  | { type: 'report'; report: ApplyReport }
+  /** A replace that wrote nothing: the confirm was cancelled, or it threw before a report. */
+  | { type: 'replaceEnded'; error?: string };

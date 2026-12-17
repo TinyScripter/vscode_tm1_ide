@@ -6,6 +6,7 @@ import type { DimDraftState, DimSnapshot } from '../../dimensionEditor/model';
 
 function makeApi(overrides: Record<string, unknown> = {}) {
   return {
+    existingElementType: vi.fn(async () => undefined),
     createElements: vi.fn(async () => {}),
     deleteElement: vi.fn(async () => {}),
     addEdges: vi.fn(async () => {}),
@@ -89,7 +90,7 @@ describe('Commit pipeline integration', () => {
     expect(r.ok).toBe(false);
     expect(r.errors.length).toBe(1);
     expect(r.errors[0].message).toContain('boom-batch');
-    expect(r.errors[0].message).toContain('addElements');
+    expect(r.errors[0].message).toContain('Element(s) could not be added');
     expect(api.createElements).toHaveBeenCalledTimes(1);
   });
 });

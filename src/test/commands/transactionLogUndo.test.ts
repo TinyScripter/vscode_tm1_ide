@@ -16,7 +16,7 @@ vi.mock('../../tm1Rest/cubeApi', () => ({ getCubeDimensionNames: vi.fn(async () 
 vi.mock('../../cubeViewer/cubeWriteApi', () => ({ updateCells }));
 vi.mock('../../commands/cubeViewer/manager', () => ({ CubeViewerManager: { open: vi.fn() } }));
 
-import { undoEntries } from '../../commands/transactionLog';
+import { undoEntries, writeUndoValues } from '../../commands/transactionLog';
 import type { UndoEntry } from '../../commands/transactionLogPure';
 
 const cfg = { serverUrl: 'http://tm1' } as never;
@@ -86,5 +86,34 @@ describe('undoEntries', () => {
     expect(await undoEntries(cfg, [entry(['a', 'b'], '2026-09-23T10:00:00Z', 1, 5)])).toBe(false);
     expect(warn).not.toHaveBeenCalled();
     expect(updateCells).not.toHaveBeenCalled();
+  });
+});
+
+describe('writeUndoValues', () => {
+  const w = (cube: string, el: string, value: number) => ({ cube, dims: ['D'], tuple: [el], value });
+
+  it('writes each cube as one array', async () => {
+    const r = await writeUndoValues(cfg, [w('A', 'x', 1), w('B', 'y', 2), w('A', 'z', 3)]);
+    expect(r).toEqual({ ok: 3, failed: [] });
+    expect(updateCells.mock.calls.map((c) => [c[0], c[1].length, c[3]])).toEqual([['A', 2, false], ['B', 1, false]]);
+  });
+
+  it('retries a rejected array cell by cell and names each failure', async () => {
+    updateCells
+      .mockResolvedValueOnce({ statusCode: 400, body: 'bad' })
+      .mockResolvedValueOnce({ statusCode: 204, body: '' })
+      .mockResolvedValueOnce({ statusCode: 400, body: 'rule' });
+    const r = await writeUndoValues(cfg, [w('A', 'x', 1), w('A', 'z', 3)]);
+    expect(r.ok).toBe(1);
+    expect(r.failed).toEqual(['A (z): HTTP 400 rule']);
+  });
+
+  it('never retries an array whose answer was lost: it may have been applied', async () => {
+    updateCells.mockRejectedValueOnce(new Error('timeout'));
+    const r = await writeUndoValues(cfg, [w('A', 'x', 1), w('A', 'z', 3)]);
+    expect(updateCells).toHaveBeenCalledTimes(1);
+    expect(r.ok).toBe(0);
+    expect(r.failed).toHaveLength(2);
+    expect(r.failed[0]).toMatch(/^A \(x\): .*timeout/i);
   });
 });

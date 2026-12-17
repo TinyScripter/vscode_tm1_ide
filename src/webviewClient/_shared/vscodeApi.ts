@@ -9,6 +9,8 @@
  * Import the handle, never `declare const vscode` — see
  * `src/test/noWebviewVscodeGlobal.test.ts`.
  */
+import { setDisplayLanguage } from '../../utils/displayFormat';
+
 export interface VsCodeApi<TOut, TState = unknown> {
   postMessage(msg: TOut): void;
   getState(): TState | undefined;
@@ -23,6 +25,19 @@ declare function acquireVsCodeApi(): VsCodeApi<unknown>;
  * handle the first bundle acquired.
  */
 const shared = globalThis as { __tm1VsCodeApi?: VsCodeApi<unknown> };
+let languageSet = false;
+
+/**
+ * Dates and numbers in this bundle follow the shell's `<html lang>`. Once per
+ * bundle copy: the lazily loaded MDX popup brings its own displayFormat.
+ * Guarded: unit tests load webview modules without a DOM, the bundle guards
+ * with a minimal one.
+ */
+function initDisplayLanguage(): void {
+  if (languageSet) { return; }
+  languageSet = true;
+  setDisplayLanguage(typeof document === 'undefined' ? undefined : document.documentElement?.lang || undefined);
+}
 
 /**
  * The webview API, typed by the outbound union `TOut` (mandatory: defaults to
@@ -30,6 +45,7 @@ const shared = globalThis as { __tm1VsCodeApi?: VsCodeApi<unknown> };
  */
 export function getVsCodeApi<TOut = never, TState = unknown>(): VsCodeApi<TOut, TState> {
   shared.__tm1VsCodeApi ??= acquireVsCodeApi();
+  initDisplayLanguage();
   return shared.__tm1VsCodeApi as VsCodeApi<TOut, TState>;
 }
 

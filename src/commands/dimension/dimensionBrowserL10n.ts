@@ -231,6 +231,8 @@ export function buildDimensionBrowserL10n(): L10nMap {
     vwBaseMembersTitle: vscode.l10n.t('Base: the members — every occurrence once'),
     vwBaseAll: vscode.l10n.t('All'),
     vwBaseAllTitle: vscode.l10n.t('Base: the element set — every element once'),
+    vwBaseEmpty: vscode.l10n.t('Empty'),
+    vwBaseEmptyTitle: vscode.l10n.t('Base: an empty list — paste elements with Ctrl+V'),
     vwBaseRoots: vscode.l10n.t('Roots'),
     vwBaseMdx: vscode.l10n.t('MDX'),
     vwBaseLeaves: vscode.l10n.t('leaves of {0}'),

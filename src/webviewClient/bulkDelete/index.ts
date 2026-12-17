@@ -232,7 +232,12 @@ function render(): void {
 
   headBox.checked = headBoxChecked(list, selected, rowKey);
   countEl.textContent = t('counts', String(list.length), String(selected.size));
-  deleteBtn.disabled = selected.size === 0;
+  // A selected row whose holder is not selected too cannot be deleted: TM1 refuses
+  // per object. Checked over the whole selection, filtered-out rows included.
+  const lockedSel = usageLoaded
+    ? rows.filter(r => selected.has(rowKey(r)) && r.usage && isBlocked(r.usage, selected))
+    : [];
+  deleteBtn.disabled = selected.size === 0 || lockedSel.length > 0;
   // What is checked is the SELECTION, not the table: the reference index reads every
   // process, rule and chore text of the server, and someone who wants to delete three objects
   // should not have 800 rows checked.
@@ -242,6 +247,12 @@ function render(): void {
 
   const notes: string[] = [];
   if (searched && list.length > 0 && selected.size === 0) { notes.push(t('pickRows')); }
+  if (lockedSel.length > 0) {
+    const held = lockedSel.map(r => `${kindLabel(r.kind)} ${rowLabel(r)} (${
+      blockingHolders(r.usage!.hard).filter(h => !selected.has(rowKey(h)))
+        .map(h => `${kindLabel(h.kind)} ${rowLabel(h)}`).join(', ')})`);
+    notes.push(t('lockedSelection', held.join('; ')));
+  }
   if (failedKinds.length > 0) {
     notes.push(t('kindFailed', failedKinds.map(kindLabel).join(', ')));
   }

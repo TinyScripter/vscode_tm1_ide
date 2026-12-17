@@ -1,17 +1,39 @@
 import * as vscode from 'vscode';
+import { showBedrockFailures } from './reportFailures';
 import { fetchLatestBedrockRelease, bedrockEditionFor, httpsJsonFetcher, httpsZipFetcher } from '../../bedrock/bedrockRelease';
 import { loadBedrockManifestFor } from '../../bedrock/bedrockManifest';
 import { installBedrockManifest } from '../../bedrock/bedrockInstaller';
 import { getServerConfig } from '../../serverState/state';
-import { upsertProcess } from '../../tm1Rest/processApi';
+import { upsertProcesses } from '../../tm1Rest/processApi';
 import { setBedrockInstalled } from '../../bedrock/bedrockStateCache';
 import { errMsg } from '../../utils/errMsg';
+import { detectBedrock } from '../../bedrock/bedrockDetector';
+import { fetchNamesOrThrow } from '../../providers/fetchNames';
 
 export async function installBedrock(node?: { meta?: { serverId?: string } }): Promise<void> {
   const serverId = node?.meta?.serverId;
   if (!serverId) { vscode.window.showErrorMessage(vscode.l10n.t('Run this from a server context menu.')); return; }
   const cfg = getServerConfig(serverId);
   if (!cfg) { vscode.window.showErrorMessage(vscode.l10n.t('Server configuration not found.')); return; }
+
+  // Installing over an installed Bedrock overwrites its processes: ask first, as Update does (E2E git-F4).
+  let detection;
+  try {
+    // A failed list must not read as "Bedrock is not installed".
+    // Fresh: another client may have installed it since the list was cached.
+    detection = await detectBedrock(cfg, async c => (await fetchNamesOrThrow('Processes', c, { fresh: true })).map(n => ({ Name: n })));
+  } catch (err) {
+    vscode.window.showErrorMessage(vscode.l10n.t('Could not load process list: {0}', errMsg(err)));
+    return;
+  }
+  if (detection.installed) {
+    const _updateLabel = vscode.l10n.t('Update');
+    const choice = await vscode.window.showWarningMessage(
+      vscode.l10n.t('Update Bedrock ({0} processes will be overwritten)?', detection.count),
+      { modal: true }, _updateLabel,
+    );
+    if (choice !== _updateLabel) { return; }
+  }
 
   try {
     await vscode.window.withProgress(
@@ -29,15 +51,15 @@ export async function installBedrock(node?: { meta?: { serverId?: string } }): P
         if (manifest.length === 0) { throw new Error(vscode.l10n.t('Bedrock release contains no process definitions.')); }
         const result = await installBedrockManifest(
           cfg, manifest,
-          async (c, name, payload) => { await upsertProcess(c, name, payload); },
-          p => progress.report({ message: `${p.done}/${p.total}: ${p.current}`, increment: 100 / p.total }),
+          upsertProcesses,
+          p => progress.report({ message: `${p.done}/${p.total}: ${p.current}`, increment: (100 * p.step) / p.total }),
         );
         setBedrockInstalled(serverId, true);
         const msg = result.failed.length
           ? vscode.l10n.t('Bedrock {0}: {1} processes installed, {2} failed.', rel.tag, result.installed, result.failed.length)
           : vscode.l10n.t('Bedrock {0}: {1} processes installed.', rel.tag, result.installed);
         if (result.failed.length) {
-          vscode.window.showWarningMessage(msg + '\n\n' + vscode.l10n.t('Errors: {0}', result.failed.map(f => `${f.name}: ${f.error}`).join('\n')));
+          showBedrockFailures(msg, result.failed);
         } else {
           vscode.window.showInformationMessage(msg);
         }

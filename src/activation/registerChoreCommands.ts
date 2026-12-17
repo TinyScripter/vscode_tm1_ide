@@ -5,7 +5,6 @@ import {
 } from '../tm1Rest/choreApi';
 import { getServerConfig, requireServerConfig } from '../commands/serverManager';
 import { runCancellableExecution } from '../runState/runCancellableProcess';
-import { manageChoresCommand } from '../commands/chore/chores';
 import { ChoreEditorManager } from '../commands/chore/choreEditor';
 import { ChoreOverviewManager } from '../commands/chore/choreOverview';
 import { deleteChoresCommand } from '../commands/tree/deleteViewsSubsets';
@@ -18,7 +17,7 @@ import type { ActivationContext } from './context';
 
 /**
  * Registers chore commands:
- *   manageChores / executeChoreFromTree / activateChore / deactivateChore
+ *   executeChoreFromTree / activateChore / deactivateChore
  *   createChore / editChore / deleteChore
  */
 export function registerChoreCommands(ctx: ActivationContext): void {
@@ -32,7 +31,6 @@ export function registerChoreCommands(ctx: ActivationContext): void {
   registerServerDisposer('choreOverview', (url) => overviewManager.disposePanelsForServer(url));
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('tm1.manageChores', wrap('Chores', () => manageChoresCommand())),
     // Applies to chores AND rules: the same command, the same write path as on
     // the bulk page. Registered here because the chore is the more frequent case;
     // the rule hangs on the cube rule node via `when`.

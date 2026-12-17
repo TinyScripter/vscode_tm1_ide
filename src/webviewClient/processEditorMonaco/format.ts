@@ -5,7 +5,7 @@
 import { editor, models, SECTION_ORDER } from './state';
 import { formatTi } from '../../tiLogicVisualizer/formatTi';
 import { DEFAULT_FORMAT_CONFIG, type TiFormatConfig } from '../../tiLogicVisualizer/formatRules';
-import { diffLines, hunksToEdits } from './lineDiff';
+import { diffLines, hunksToEdits } from '../_shared/lineDiff';
 import { buildCanonicalNames } from '../../tiLogicVisualizer/tiLinter/helpers/canonicalNames';
 import { getParameters } from './parameters';
 import { getUsedVariables } from './variables';

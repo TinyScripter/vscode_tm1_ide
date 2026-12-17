@@ -45,7 +45,7 @@
         "params": [
           {
             "name": "HeaderName",
-            "type": "string"
+            "type": "any"
           }
         ],
         "returnType": "string",

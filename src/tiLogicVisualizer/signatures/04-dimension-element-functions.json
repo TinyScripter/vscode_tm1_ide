@@ -40,7 +40,7 @@
       {
         "name": "DIMIX",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "DimensionName",
@@ -93,7 +93,7 @@
       {
         "name": "DNEXT",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "DimensionName",

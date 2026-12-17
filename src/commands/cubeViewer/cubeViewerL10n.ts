@@ -87,6 +87,9 @@ export function buildCubeViewerL10n(): L10nMap {
     // ── Format dialog (display formats, grid only) ─────────────
     fmtMenu: vscode.l10n.t("Format…"),
     fmtServer: vscode.l10n.t("Server format"),
+    decSepTitle: vscode.l10n.t('Decimal separator for display & copy (point / comma)'),
+    decLessTitle: vscode.l10n.t('Fewer decimals'),
+    decMoreTitle: vscode.l10n.t('More decimals'),
     fmtServerTitle: vscode.l10n.t("Show the server's own formatting again"),
     fmtTitle: vscode.l10n.t("Format: {0}"),
     fmtApplyTo: vscode.l10n.t("Apply to"),

@@ -28,6 +28,7 @@
 // failure wording and every entry is level Info; `Completion Status` in the cube
 // is null even after a clean run. `state` below therefore says only whether the
 // run has finished, never whether it went well.
+import { fmtDateTime } from '../utils/displayFormat';
 
 export interface RunStats {
   /** End of the last run, Unix epoch seconds. For a running chore: its start. */
@@ -220,11 +221,9 @@ export function parseChoreRuns(entries: readonly ChoreLogEntry[]): ChoreRun[] {
   return dropped.size ? runs.filter(r => !dropped.has(r)) : runs;
 }
 
-/** Unix epoch seconds → local `YYYY-MM-DD HH:mm`. */
+/** Unix epoch seconds → local date and minute in the display language (w-de-F9). */
 export function formatEpochMinute(sec: number): string {
-  const d = new Date(sec * 1000);
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return fmtDateTime(sec * 1000, false);
 }
 
 /** Seconds → compact `1h 02m 03s` / `2m 03s` / `7s`. Sub-second runs read `<1s`. */

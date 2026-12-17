@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   censusHierarchyStyle,
   HIERARCHY_PAIRS,
-  OPTIONAL_HIERARCHY_ARG,
   LEGACY_NAMES,
   MODERN_NAMES,
   isBedrockObject,
@@ -38,23 +37,6 @@ describe('pair table against the signatures', () => {
   });
 });
 
-describe('long forms with an optional hierarchy argument', () => {
-  it('carries exactly one optional argument, and it is in second position', () => {
-    // The arity alone is not enough: `ElementAttrNL` is also at
-    // [4-5], but its optional argument is the locale key at the end.
-    // That is why the list is checked against the parameter names here.
-    for (const name of OPTIONAL_HIERARCHY_ARG) {
-      const sig = KNOWN_SIGNATURES.get(name.toLowerCase());
-      expect(sig, `${name} fehlt in den Signaturen`).toBeTruthy();
-      expect(sig!.maxParams - sig!.minParams, name).toBe(1);
-      expect(sig!.params[1]?.name, name).toBe('HierarchyName');
-      // The optional argument is in second position, not at the end — so the
-      // parameter list is exactly as long as the maximum count.
-      expect(sig!.params.length, name).toBe(sig!.maxParams);
-    }
-  });
-});
-
 describe('censusHierarchyStyle', () => {
   it('counts the pure dimension form without a hierarchy form', () => {
     const c = censusHierarchyStyle(`
@@ -80,12 +62,10 @@ sEltern = ELPAR('Kunde', sKunde, 1);
     expect(c.legacy).toEqual([]);
   });
 
-  it('reports the same long form WITHOUT a hierarchy argument as blind', () => {
-    const c = censusHierarchyStyle(`nDa = ElementIndex('Kunde', sKunde);`);
-    expect(c.modernCount).toBe(0);
-    expect(c.legacy).toHaveLength(1);
-    expect(c.legacy[0].kind).toBe('missing-hierarchy-arg');
-    expect(c.legacy[0].name).toBe('ElementIndex');
+  it('leaves the long form without a hierarchy argument to wrong-arg-count', () => {
+    // `ElementIndex(dim, elem)` does not compile on 11.8 or 12 (2026-12-05).
+    expect(censusHierarchyStyle(`nDa = ElementIndex('Kunde', sKunde);`).legacy).toEqual([]);
+    expect(KNOWN_SIGNATURES.get('elementindex')).toMatchObject({ minParams: 3, maxParams: 3 });
   });
 
   it('counts correctly across a line break inside the call', () => {

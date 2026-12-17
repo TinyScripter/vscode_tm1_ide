@@ -44,6 +44,7 @@ export class TiTestDiffWebviewManager {
     diff: DiffResult,
     summary: DiffSummary,
     cubeDims?: Record<string, string[]>,
+    warnings?: readonly string[],
   ): void {
     const panel = this.host.get(testFolder);
     if (!panel) return;
@@ -56,6 +57,7 @@ export class TiTestDiffWebviewManager {
       cspNonce: nonce,
       cubeDims,
       scriptUri: this.scriptUri(panel),
+      warnings,
     });
   }
 
@@ -65,6 +67,7 @@ export class TiTestDiffWebviewManager {
     diff: DiffResult,
     summary: DiffSummary,
     cubeDims?: Record<string, string[]>,
+    warnings?: readonly string[],
   ): void {
     const panel = this.host.get(testFolder) ?? this.host.open({
       key: testFolder,
@@ -79,7 +82,7 @@ export class TiTestDiffWebviewManager {
 
     panel.title = vscode.l10n.t('TI Test: {0}', manifest.name);
     panel.webview.html = renderDiffHtml({
-      manifest, diff, summary, cspNonce: makeNonce(), cubeDims, scriptUri: this.scriptUri(panel),
+      manifest, diff, summary, cspNonce: makeNonce(), cubeDims, scriptUri: this.scriptUri(panel), warnings,
     });
     // Without a column argument: the panel stays where it is. `preserveFocus`,
     // so that a refresh does not take the focus away.

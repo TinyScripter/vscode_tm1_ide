@@ -1,10 +1,13 @@
 import type { ProcessTemplate, ProcessTemplateSource } from './processTemplateTypes';
 
 export function serializeBundle(templates: ProcessTemplate[]): string {
-  const out = templates.map(({ name, description, source }) => ({
+  // `servers` travels along: a template scoped to some servers must not show
+  // everywhere after a round trip (E2E editor-F3).
+  const out = templates.map(({ name, description, source, servers }) => ({
     name,
     description,
     source,
+    ...(servers ? { servers } : {}),
   }));
   return JSON.stringify(out, null, 2);
 }
@@ -19,7 +22,7 @@ export function parseBundle(json: string): ProcessTemplate[] {
     if (typeof item !== 'object' || item === null) {
       continue;
     }
-    const { name, description, source } = item as Record<string, unknown>;
+    const { name, description, source, servers } = item as Record<string, unknown>;
     if (typeof name !== 'string' || !name.trim()) {
       continue;
     }
@@ -32,6 +35,8 @@ export function parseBundle(json: string): ProcessTemplate[] {
       description: typeof description === 'string' ? description : '',
       createdAt: new Date().toISOString(),
       source: source as ProcessTemplateSource,
+      // Older bundles carry no filter: the template then shows on every server, as before.
+      ...(typeof servers === 'string' && servers.trim() ? { servers } : {}),
     });
   }
   return out;

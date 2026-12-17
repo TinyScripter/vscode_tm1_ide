@@ -50,6 +50,9 @@ export async function loadFixtures(testFolder: string): Promise<Fixtures> {
               const out: DimElement = { name: String(e.name), level: Number(e.level) || 0 };
               if (Array.isArray(e.children) && e.children.length > 0) {
                 out.children = e.children.map((c) => String(c));
+                if (Array.isArray(e.weights) && e.weights.length === e.children.length) {
+                  out.weights = e.weights.map((x) => Number(x));
+                }
               }
               return out;
             }),

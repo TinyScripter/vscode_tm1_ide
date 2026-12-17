@@ -220,7 +220,9 @@ export type HostToWebview =
    * rows) — the rows must not wait for it.
    */
   | { type: 'viewCount'; requestId: number; dimName: string; hierName: string; ok: true; total: number }
-  | { type: 'viewCount'; requestId: number; dimName: string; hierName: string; ok: false; message: string };
+  | { type: 'viewCount'; requestId: number; dimName: string; hierName: string; ok: false; message: string }
+  /** The Dimension Editor saved this hierarchy: fetch the current view again (E2E w-conc-O3). */
+  | { type: 'dimensionChanged'; dimName: string; hierName: string };
 
 /** One row, as the host delivers it. Field-identical to `AnswerRow`. */
 export interface ViewAnswerRow {

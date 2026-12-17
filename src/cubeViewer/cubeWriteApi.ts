@@ -3,7 +3,6 @@ import type { Tm1Config } from '../tm1Rest/transport/types';
 import { withSandbox } from '../tm1Rest/sandboxTracker';
 import { encodeODataKey } from '../utils/odataKey';
 import { hierODataPath } from '../utils/hierKeyPure';
-import { isOk } from '../tm1Rest/httpError';
 
 export interface CellEdit {
   Dimensions: string[];
@@ -36,8 +35,11 @@ function buildTupleRefs(dimensions: string[], coordinates: string[]): string[] {
  *    unchanged as a JSON number; everything else (text cells, spread tokens such as
  *    "P1000", empty string for deleting) stays a string, because it is one.
  *
- *  For batched writes, one POST is issued per edit (the endpoint takes one cell
- *  per request). Callers that need bulk should use a Cellset-based path instead. */
+ *  Several edits go out as ONE POST with an array of these objects. Measured
+ *  2026-12-06 on 11.8 and 12.5: the array is all-or-nothing — one bad cell
+ *  (consolidated, rule-derived, picklist, text into a numeric cell) rejects the
+ *  whole batch with that cell's error and writes nothing. 2,000 cells took
+ *  0.24 s (v11) against ~0.5 ms per single-cell POST on the same LAN. */
 function toWireValue(value: number | string): number | string {
   return typeof value === 'number' && Number.isFinite(value) ? value : String(value ?? '');
 }
@@ -53,15 +55,11 @@ export async function updateCells(
     throw new Error('updateCells called with empty edits array');
   }
   const path = `Cubes('${encodeODataKey(cubeName)}')/tm1.Update`;
-  let last = undefined as any;
-  for (const e of edits) {
-    const body = {
-      Cells: [{ 'Tuple@odata.bind': buildTupleRefs(e.Dimensions, e.Coordinates) }],
-      Value: toWireValue(e.Value),
-    };
-    last = await apiRequest('POST', path, JSON.stringify(body), 30000, config, useSandbox ? withSandbox(config) : undefined);
-    // On first failure, return immediately — don't keep pushing writes past a 4xx/5xx.
-    if (!isOk(last)) return last;
-  }
-  return last;
+  const cells = edits.map((e) => ({
+    Cells: [{ 'Tuple@odata.bind': buildTupleRefs(e.Dimensions, e.Coordinates) }],
+    Value: toWireValue(e.Value),
+  }));
+  // One edit keeps the single-object body every single-cell write was measured with.
+  const body = cells.length === 1 ? cells[0] : cells;
+  return apiRequest('POST', path, JSON.stringify(body), 30000, config, useSandbox ? withSandbox(config) : undefined);
 }

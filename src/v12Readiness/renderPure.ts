@@ -13,6 +13,10 @@ import { USAGE_STATUSES, causeId, usageId, type Comparison, type Decision } from
  * retired, and the comparison with the saved baseline. Owners, tasks and effort belong in
  * the consultant's own tools (decision 2026-10-07) — the Markdown export feeds them.
  */
+function processesText(L: { processesN: string; processes1: string }, n: number): string {
+  return n === 1 ? L.processes1 : fmt(L.processesN, n);
+}
+
 export interface ReportState {
   decisions: Record<string, Decision>;
   comparison?: Comparison;
@@ -63,6 +67,8 @@ export interface ReportL10n {
   evidenceReported: string;
   replacement: string;
   processesN: string;
+  /** Singular of processesN (w-de-O1: "1 Prozesse"). */
+  processes1: string;
   processObject: string;
   affectedViaCall: string;
   affectedViaCallNote: string;
@@ -245,7 +251,7 @@ function build(scan: ScanInput, a: Analysis, L: ReportL10n, cut: Cut, state: Rep
         ]),
       } });
       out.push({ details: {
-        summary: [`${causeLabel(g)} `, sevBadge(g), ' ', ev, ` ${fmt(L.processesN, processCount(g))}`, ...statusBadge(causeId(g))],
+        summary: [`${causeLabel(g)} `, sevBadge(g), ' ', ev, ` ${processesText(L, processCount(g))}`, ...statusBadge(causeId(g))],
         body,
         key: causeId(g),
       } });
@@ -272,7 +278,7 @@ function build(scan: ScanInput, a: Analysis, L: ReportL10n, cut: Cut, state: Rep
       // Long on real servers (163 of 267 on the 11.8 test server) — folded by default.
       out.push({ details: {
         key: 'usage',
-        summary: [fmt(L.processesN, a.usageNotEvidenced.length)],
+        summary: [processesText(L, a.usageNotEvidenced.length)],
         body: [{ table: {
           head: [L.processCol, L.decisionCol],
           rows: a.usageNotEvidenced.map(r => {

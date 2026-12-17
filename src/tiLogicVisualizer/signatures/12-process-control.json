@@ -152,7 +152,7 @@
       {
         "name": "LogOutput",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "Severity",
@@ -168,6 +168,10 @@
           {
             "name": "Message",
             "type": "string"
+          },
+          {
+            "name": "ProcessLog",
+            "type": "numeric"
           }
         ],
         "returnType": "void"
@@ -245,11 +249,15 @@
       {
         "name": "Synchronized",
         "minParams": 1,
-        "maxParams": 1,
+        "maxParams": 2,
         "params": [
           {
             "name": "LockObject",
             "type": "string"
+          },
+          {
+            "name": "NonBlocking",
+            "type": "numeric"
           }
         ],
         "returnType": "void"

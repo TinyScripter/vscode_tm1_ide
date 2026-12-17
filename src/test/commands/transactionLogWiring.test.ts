@@ -74,11 +74,10 @@ describe('transaction log webview', () => {
     for (const id of ['fromInput', 'toInput', 'cubeInput', 'userInput', 'elemInput', 'searchBtn']) {
       expect(html, id).toContain(`id="${id}"`);
     }
-    // Free input WITH a suggestion list, not a selection from the loaded
-    // window: otherwise a user whose changes are older than the
-    // window cannot be searched for.
-    expect(html).toContain('list="cubeList"');
-    expect(html).toContain('list="userList"');
+    // Cube and user are pickers over the server's names (plus loaded rows), not over
+    // the loaded window only: a user whose changes are older than the window stays findable.
+    expect(html).toContain('<select id="cubeInput"');
+    expect(html).toContain('<select id="userInput"');
     expect(html).toContain('type="datetime-local"');
   });
 
@@ -90,7 +89,7 @@ describe('transaction log webview', () => {
 
   it('offers the measured windows and row counts', () => {
     expect(html).toContain('<select id="winSel">');
-    expect(html).toContain('value="24" selected');
+    expect(html).toContain('value="1" selected');
     expect(html).toContain('<select id="topSel">');
     expect(html).toContain('value="1000" selected');
   });
@@ -163,16 +162,23 @@ describe('transaction log search order', () => {
     return { el, posted, deliver: (data: unknown) => onMessage({ data }) };
   }
 
-  it('drops a slower older answer instead of replacing the newer result', () => {
-    // Follow-up review 09-23 F4: search A, then B; B arrives first, A last — the table showed A under cube B.
+  it('reads nothing on open, one search at a time, drops a stale answer', () => {
+    // Velowerk 2026-12-12: on a full log one read ran for minutes and could not be cancelled.
     const w = run();
+    expect(w.posted.filter(m => m.type === 'load')).toHaveLength(0);
     w.el('cubeInput').value = 'A';
     (w.el('searchBtn').click as () => void)();
     w.el('cubeInput').value = 'B';
     (w.el('searchBtn').click as () => void)();
-    const [a, b] = w.posted.filter(m => m.type === 'load');
-    expect(a.cube).toBe('A');
+    expect(w.posted.filter(m => m.type === 'load').map(m => m.cube)).toEqual(['A']);
+    expect(w.el('searchBtn').disabled).toBe(true);
+    const [a] = w.posted.filter(m => m.type === 'load');
+    w.deliver({ seq: a.seq, entries: [{ Cube: 'CubeA' }], total: 1 });
+    expect(w.el('searchBtn').disabled).toBe(false);
+    (w.el('searchBtn').click as () => void)();
+    const b = w.posted.filter(m => m.type === 'load')[1];
     expect(b.cube).toBe('B');
+    // Follow-up review 09-23 F4: a late answer of the older search must not replace the newer table.
     w.deliver({ seq: b.seq, entries: [{ Cube: 'CubeB' }], total: 1 });
     w.deliver({ seq: a.seq, entries: [{ Cube: 'CubeA' }], total: 1 });
     w.deliver({ seq: a.seq, error: 'stale failure' });

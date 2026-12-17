@@ -67,6 +67,11 @@ function classify(name: string): { key: string; kind: 'package' | 'stem' } | nul
   return null;
 }
 
+/** Bucket identity: one spelling for the size count and the grouping. */
+function bucketId(hit: { key: string; kind: ControlClusterKind }): string {
+  return `${hit.kind}:${hit.key.toLowerCase()}`;
+}
+
 /**
  * Group control objects. Names without `}` are ignored — they are not
  * control objects and have no business in a cluster.
@@ -74,16 +79,25 @@ function classify(name: string): { key: string; kind: 'package' | 'stem' } | nul
  * Order: packages (alphabetical), then word stems (alphabetical), then the
  * rest. Within a group, the input order is kept, so the caller determines
  * the sort order it has already applied anyway.
+ *
+ * `universe` is the list before a text filter: whether a word stem is big
+ * enough for its own group is counted there, so a filtered single hit stays
+ * in its group instead of dropping to the rest bucket.
  */
-export function clusterControlObjects(names: string[]): ControlCluster[] {
+export function clusterControlObjects(names: string[], universe: string[] = names): ControlCluster[] {
   const buckets = new Map<string, Bucket>();
   const rest: string[] = [];
+  const stemSize = new Map<string, number>();
+  for (const name of universe) {
+    const hit = name.startsWith('}') ? classify(name) : null;
+    if (hit?.kind === 'stem') { stemSize.set(bucketId(hit), (stemSize.get(bucketId(hit)) ?? 0) + 1); }
+  }
 
   for (const name of names) {
     if (!name.startsWith('}')) { continue; }
     const hit = classify(name);
     if (!hit) { rest.push(name); continue; }
-    const id = `${hit.kind}:${hit.key.toLowerCase()}`;
+    const id = bucketId(hit);
     const bucket = buckets.get(id);
     // The spelling of the FIRST member wins: `}Pulse.a` and `}pulse.b` are
     // the same package, and a server usually spells itself consistently.
@@ -93,9 +107,10 @@ export function clusterControlObjects(names: string[]): ControlCluster[] {
 
   const packages: Bucket[] = [];
   const stems: Bucket[] = [];
-  for (const bucket of buckets.values()) {
+  for (const [id, bucket] of buckets) {
     if (bucket.kind === 'package') { packages.push(bucket); continue; }
-    if (bucket.names.length < MIN_STEM_MEMBERS) { rest.push(...bucket.names); continue; }
+    // `names` is part of `universe`, so the universe count is never smaller.
+    if ((stemSize.get(id) ?? 0) < MIN_STEM_MEMBERS) { rest.push(...bucket.names); continue; }
     stems.push(bucket);
   }
 
@@ -114,15 +129,17 @@ export function clusterControlObjects(names: string[]): ControlCluster[] {
  *
  * Expects the list that the visibility filter has already passed through:
  * if control objects are hidden, it contains no `}`-names, `clusters` is
- * empty and the tree looks the way it did before.
+ * empty and the tree looks the way it did before. `universe`: the list before
+ * the text filter, see `clusterControlObjects` — required, so no caller can
+ * forget it and bring back the single-hit-in-Other bug.
  */
-export function splitControlObjects(names: string[]): { plain: string[]; clusters: ControlCluster[] } {
+export function splitControlObjects(names: string[], universe: string[]): { plain: string[]; clusters: ControlCluster[] } {
   const plain: string[] = [];
   const control: string[] = [];
   for (const name of names) {
     if (name.startsWith('}')) { control.push(name); } else { plain.push(name); }
   }
-  return { plain, clusters: control.length > 0 ? clusterControlObjects(control) : [] };
+  return { plain, clusters: control.length > 0 ? clusterControlObjects(control, universe) : [] };
 }
 
 /**

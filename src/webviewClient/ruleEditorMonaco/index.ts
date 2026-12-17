@@ -24,6 +24,7 @@ import {
 import { initReferences, refreshReferences, clearReferences } from '../_shared/monacoReferences';
 import { escapeHtml } from '../htmlUtils';
 import { getL10n, fmt } from '../_shared/l10n';
+import { openMergeDialog } from '../_shared/mergeDialog';
 import { initFindOverlay } from '../_shared/findOverlay';
 import { initRuleEditorGutterLayout, withRuleEditorGutter } from './gutterLayout';
 
@@ -31,6 +32,7 @@ const L = getL10n();
 
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { getVsCodeApi } from '../_shared/vscodeApi';
+import { installTabCycleKeys } from '../_shared/tabCycleKeys';
 
 
 const vscode = getVsCodeApi<WebviewToHost>();
@@ -193,6 +195,7 @@ document.querySelectorAll<HTMLElement>('.tab').forEach(tabEl => {
     if (name) { switchTab(name); }
   });
 });
+installTabCycleKeys();
 
 function setDirty(val: boolean): void {
   dirty = val;
@@ -249,8 +252,11 @@ model.onDidChangeContent(() => {
 });
 updateLineCountBadge();
 
+/** ETag of the server version the merge dialog showed; the next save builds on it. */
+let resolvedEtag: string | undefined;
+
 function doSave(): void {
-  vscode.postMessage({ type: 'save', rulesText: model.getValue() });
+  vscode.postMessage({ type: 'save', rulesText: model.getValue(), resolvedEtag });
 }
 
 document.getElementById('btn-save')?.addEventListener('click', doSave);
@@ -418,6 +424,23 @@ window.addEventListener('message', (ev: MessageEvent<HostToWebview | null | unde
     case 'saveCancelled':
       // Nothing to undo: saving sets no busy state here, the editor stays dirty.
       break;
+    case 'conflictOpen': {
+      openMergeDialog({
+        name: msg.cubeName,
+        language: 'tm1rules',
+        sections: [{ key: 'rules', label: L.titleRules, base: msg.base, server: msg.server, mine: model.getValue() }],
+        onApply(result, _fields, save) {
+          // As the element qualifier: an edit, not setValue, so Ctrl+Z still
+          // reaches the text before the merge; the change listener marks dirty.
+          editor.pushUndoStop();
+          editor.executeEdits('merge', [{ range: model.getFullModelRange(), text: result.rules, forceMoveMarkers: true }]);
+          editor.pushUndoStop();
+          resolvedEtag = msg.etag;
+          if (save) { doSave(); }
+        },
+      });
+      break;
+    }
     case 'qualifyResult': {
       setQualifyBusy(false);
       if (!msg.ok) {

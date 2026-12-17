@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { listThreads, listThreadsWithWaitChain, cancelThread, findExecutionThreadId, findExecutionJobId, disposeThreadPollAgent, _clearExpandSupportCache, flattenSession, contextToDisplay } from '../../tm1Rest/threadApi';
+import { listThreads, listThreadsWithWaitChain, cancelThread, findExecutionThreadId, findExecutionJobId, findDebugJobId, disposeThreadPollAgent, _clearExpandSupportCache, flattenSession, contextToDisplay } from '../../tm1Rest/threadApi';
 import { _clearAllSessionsForTest } from '../../tm1Client';
 import { startFakeTm1, fakeConfig, jsonResponse, type FakeHandler, type FakeTm1 } from '../__mocks__/fakeTm1Server';
 
@@ -389,6 +389,25 @@ describe('threadApi', () => {
         fake = await startFakeTm1(threadFake([named(41, 55)], undefined));
         expect(await findExecutionThreadId('Processes', 'MyProc', fakeConfig(fake.url))).toBe(41);
       });
+    });
+  });
+
+  // v12 debug sessions live as a Job "ProcessDebug <name>" (measured 2026-12-12, E2E w-v12-F5).
+  describe('findDebugJobId', () => {
+    it("finds this session's debug Job of the process, any spelling, not a colleague's or a run", async () => {
+      fake = await startFakeTm1(threadFake([
+        { ID: 'colleague-00', Description: 'ProcessDebug MyProc', State: 'Waiting', Session: { ID: 7 } },
+        { ID: 'run-00', Description: "POST /Processes('MyProc')/tm1.ExecuteWithReturn", State: 'Running', Session: { ID: 5 } },
+        { ID: 'mine-00', Description: 'ProcessDebug MyProc', State: 'Waiting', Session: { ID: 5 } },
+      ], 5, { collection: 'Jobs' }));
+      expect(await findDebugJobId(fakeConfig(fake.url), 'myproc')).toBe('mine-00');
+    });
+
+    it('nothing when no debug Job of that process exists', async () => {
+      fake = await startFakeTm1(threadFake([
+        { ID: 'other-00', Description: 'ProcessDebug Other', State: 'Waiting', Session: { ID: 5 } },
+      ], 5, { collection: 'Jobs' }));
+      expect(await findDebugJobId(fakeConfig(fake.url), 'MyProc')).toBeUndefined();
     });
   });
 

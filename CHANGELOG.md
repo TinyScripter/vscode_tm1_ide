@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.0.57] — 2026-12-17
+
+### New
+
+- **Cubes**: export cube data as a text file; pick the elements in the Dimension Browser.
+- **Cube Viewer**: edit the grid with the keyboard — arrow keys move, F2 or Enter edits.
+- **Process Editor**: a save that meets a foreign change opens a three-pane merge.
+- **Rule Editor** and **Chore Editor**: a save asks before overwriting a foreign change.
+- **Transaction Log**: cube, user and element filters offer the server's own values.
+- **Process and Rule Editor**: Ctrl+PageDown/PageUp switch tabs.
+- **Debugger**: copy a variable's value or name.
+
+### Changed
+
+- **Cube Viewer** and **Rule Editor**: new panels open in a compact window of their own.
+- Users without the matching rights no longer see security commands or the Bedrock install.
+- Dates, times and numbers follow the display language.
+
+### Fixed
+
+- **Cube Viewer**: a deleted element no longer empties the grid.
+- **Security**: the dimension matrix works while `}DimensionSecurity` is missing.
+- **Debugger**: *Stop* ends the run on TM1 12.
+- Opening a deleted object says so; an empty tree list says why it is empty.
+
 ## [1.0.56] — 2026-12-03
 
 ### New

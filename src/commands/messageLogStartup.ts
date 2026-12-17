@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../tm1Rest/transport/types';
-import { getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { formatServerLabel } from '../serverState/state';
 import { fetchMessageLogSlice } from './messageLog';
 import { isStartupAnalysisAvailable } from '../messageLog/messageLogPure';
 import { buildStartupHistory, analyzeStartup, STARTUP_BOUNDARY_FILTER, type StartupHistoryEntry, type StartupAnalysis } from './messageLogStartupPure';
@@ -219,7 +219,7 @@ export async function showMessageLogStartupCommand(
     return;
   }
 
-  const serverLabel = formatServerLabel(serverCfg.serverUrl, getServerNameByUrl) ?? '';
+  const serverLabel = formatServerLabel(serverCfg) ?? '';
   let panelDisposed = false;
   let inFlight = false;
 

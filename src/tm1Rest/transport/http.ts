@@ -208,7 +208,7 @@ function _rawTransport<R>(
       // (depcruise `tm1rest-no-vscode`), so localization happens at the display site.
       req.setTimeout(timeoutMs, () => {
         req.destroy();
-        reject(new Error(`TM1 request timeout: no response/data for ${Math.round(timeoutMs / 1000)}s (idle) — is the server reachable?`));
+        reject(new Error(`TM1 request timeout: no response/data for ${timeoutMs < 1000 ? `${timeoutMs} ms` : `${(timeoutMs / 1000).toFixed(1)} s`} (idle) — is the server reachable?`));
       });
     }
     req.on('error', reject);

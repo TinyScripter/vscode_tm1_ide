@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { getConfig } from '../../tm1Client';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { getConnectedIdsRestored, getServerConfig } from '../../serverState/state';
 
@@ -11,8 +10,11 @@ import { getConnectedIdsRestored, getServerConfig } from '../../serverState/stat
  */
 export async function pickDeployTarget(): Promise<Tm1Config | undefined> {
   const ids = await getConnectedIdsRestored();
-  if (ids.length === 0) { return getConfig(); }
-  if (ids.length === 1) { return getServerConfig(ids[0]) ?? getConfig(); }
+  if (ids.length === 0) {
+    void vscode.window.showErrorMessage(vscode.l10n.t('No TM1 server connected.'));
+    return undefined;
+  }
+  if (ids.length === 1) { return getServerConfig(ids[0]); }
 
   type Item = vscode.QuickPickItem & { id: string };
   const items: Item[] = ids.map(id => {

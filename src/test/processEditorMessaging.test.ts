@@ -53,6 +53,7 @@ vi.mock('../tm1Rest/subsetApi', () => ({
 }));
 vi.mock('../providers/fetchNames', () => ({
   fetchNames: vi.fn(),
+  onNamesChanged: vi.fn(),
 }));
 vi.mock('../references/resolverView', () => ({
   buildResolverView: vi.fn(),
@@ -68,6 +69,7 @@ vi.mock('../commands/processEditor/recentBridge', () => ({
 vi.mock('../serverState/state', async () => await import('../commands/serverManager'));
 vi.mock('../commands/serverManager', () => ({
   getServerIdByUrl: vi.fn(),
+  getServerNameByConfig: vi.fn(),
 }));
 
 import { handleMessage } from '../commands/processEditor/messaging';
@@ -361,6 +363,16 @@ describe('handleMessage — processEditor', () => {
     const panel = makePanel();
     await handleMessage(testSession(panel, KEY, 'Proc', 'srv', CONFIG), { type: 'fetchCubes' }, REOPEN);
     expect(panel.webview.postMessage).toHaveBeenCalledWith({ type: 'cubeList', cubes: ['Alpha', 'Middle', 'Zebra'] });
+  });
+
+  it('fetchCubes — the DataSource tab (fresh) skips the cached cube list; completion does not (sec-F3)', async () => {
+    const fn = fetchNames as ReturnType<typeof vi.fn>;
+    fn.mockResolvedValue(['A']);
+    fn.mockClear();
+    await handleMessage(testSession(makePanel(), KEY, 'Proc', 'srv', CONFIG), { type: 'fetchCubes' }, REOPEN);
+    expect(fn).toHaveBeenLastCalledWith('Cubes', CONFIG, { fresh: undefined });
+    await handleMessage(testSession(makePanel(), KEY, 'Proc', 'srv', CONFIG), { type: 'fetchCubes', fresh: true }, REOPEN);
+    expect(fn).toHaveBeenLastCalledWith('Cubes', CONFIG, { fresh: true });
   });
 
   it('fetchCubes — posts empty list on fetch error', async () => {

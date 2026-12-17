@@ -13,7 +13,7 @@ import { checkPushedCompile } from '../save';
 import { refuseDebugStart } from '../debugSession';
 import { getConfig } from '../../../tm1Client';
 import { fetchProcessEtag } from '../../../tm1Rest/processApi';
-import { Tm1HttpError } from '../../../tm1Rest/httpError';
+import { isSaveConflict } from '../../../tm1Rest/httpError';
 import { resolveDir, serverConfigForFileStrict } from '../../../providers/serverConfigForFile';
 import { errMsg } from '../../../utils/errMsg';
 import { mergeVariableColumns } from '../../../utils/processVariablesUi';
@@ -166,7 +166,7 @@ export class ProcessFileEditorProvider implements vscode.CustomTextEditorProvide
               try {
                 serverEtag = await pushProcessFrom(dir.serverDir, dir.serverName, process.name, bound, serverEtag);
               } catch (err) {
-                if (!(err instanceof Tm1HttpError && err.statusCode === 412)) { throw err; }
+                if (!isSaveConflict(err)) { throw err; }
                 const overwrite = vscode.l10n.t('Overwrite');
                 const pick = await vscode.window.showWarningMessage(
                   vscode.l10n.t('"{0}" was changed on the server since this file was opened. Overwrite the server version?', process.name),

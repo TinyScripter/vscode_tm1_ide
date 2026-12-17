@@ -126,6 +126,11 @@ vi.mock('../webviewClient/cubeViewerMonaco/editor', async (importOriginal) => {
       callOrder.push('cancelEdit');
       return actual.cancelEdit(...args);
     }),
+    // The re-render paths close through this one (it keeps the editor to re-open on the same cell).
+    closeEditorForRerender: vi.fn(() => {
+      callOrder.push('cancelEdit');
+      return actual.closeEditorForRerender();
+    }),
   };
 });
 vi.mock('../webviewClient/cubeViewerMonaco/viewPicker', () => ({
@@ -163,6 +168,7 @@ vi.mock('../webviewClient/cubeViewerMonaco/actions', () => ({
 import { state } from '../webviewClient/cubeViewerMonaco/state';
 import { wireMessageHandler } from '../webviewClient/cubeViewerMonaco/messaging';
 import { startEdit, cancelEdit } from '../webviewClient/cubeViewerMonaco/editor';
+import { clearSelection } from '../webviewClient/cubeViewerMonaco/selection';
 
 function makeTd(ri: number, ci: number, textContent: string): { td: any; getInput: () => any } {
   const children: any[] = [];
@@ -203,6 +209,22 @@ describe('webview messaging.ts — cellData vs. undo stack and open editor (Fix 
   it('Defect 2: a write-triggered refresh (keepUndo: true) does NOT clear the undo stack', () => {
     dispatchCellData({ keepUndo: true });
     expect(undoClearSpy).not.toHaveBeenCalled();
+  });
+
+  // w-kbd-F2 review (2026-12-12): the refresh after a write keeps the selection only while its
+  // indices still name the same cell. Suppressed zero rows can vanish after a write and shift them.
+  it('keepUndo keeps the selection on the same cell, drops it when rows shifted', () => {
+    const old = { values: {}, rawValues: {}, cellFlags: {}, rowTuples: [['A'], ['B'], ['C']], colTuples: [['X']] };
+    state.lastMatrix = old as any;
+    state.selectionAnchor = { ri: 1, ci: 0 };
+    vi.mocked(clearSelection).mockClear();
+    dispatchCellData({ keepUndo: true, matrix: { ...old } });
+    expect(clearSelection).not.toHaveBeenCalled();
+
+    state.lastMatrix = old as any;
+    state.selectionAnchor = { ri: 1, ci: 0 };
+    dispatchCellData({ keepUndo: true, matrix: { ...old, rowTuples: [['A'], ['C']] } });
+    expect(clearSelection).toHaveBeenCalledTimes(1);
   });
 
   it('Defect 2: a genuine refresh without the marker still clears the undo stack', () => {

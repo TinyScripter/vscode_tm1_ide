@@ -28,6 +28,8 @@ export interface CellEditPayload {
    *  values to the rejection message. `undefined`/`null` if the cell has
    *  none. */
   picklistDef?: string | null;
+  /** Ctrl+Z only: the value the cell must still hold on the server. */
+  undoExpect?: number | string;
 }
 
 /**
@@ -60,6 +62,7 @@ export function sendCellEdit(p: CellEditPayload): void {
     ri: p.ri, ci: p.ci, value: p.value,
     ...wireTarget(p.ri, p.ci, p.coordinates),
     picklistDef: p.picklistDef ?? null,
+    ...(p.undoExpect !== undefined ? { undoExpect: p.undoExpect } : {}),
   });
 }
 

@@ -5,12 +5,12 @@
       "today",
       {
         "name": "TODAY",
-        "minParams": 1,
+        "minParams": 0,
         "maxParams": 1,
         "params": [
           {
             "name": "Format",
-            "type": "string"
+            "type": "numeric"
           }
         ],
         "returnType": "string"
@@ -30,7 +30,7 @@
       "date",
       {
         "name": "DATE",
-        "minParams": 2,
+        "minParams": 1,
         "maxParams": 2,
         "params": [
           {
@@ -39,7 +39,7 @@
           },
           {
             "name": "Format",
-            "type": "string"
+            "type": "numeric"
           }
         ],
         "returnType": "string"
@@ -65,7 +65,7 @@
       {
         "name": "TIMST",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "Time",
@@ -129,7 +129,7 @@
       {
         "name": "TIMVL",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "Index",

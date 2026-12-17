@@ -2,7 +2,7 @@ import type { Tm1Config } from '../tm1Rest/transport/types';
 import type { HandlerReply, WebviewToHost } from './protocol';
 import type { UnitKey, ScanOpts, NamingPrefixes } from './types';
 import type { ConsistencyApplyReport } from './apply';
-import { fetchConsistencyCorpus } from './corpus';
+import { fetchConsistencyCorpus, fetchProcessNames } from './corpus';
 import { filterProcessNames } from './filter';
 import { runRule, planRename } from './engine';
 import { applyConsistencyEdits } from './apply';
@@ -11,6 +11,7 @@ export type RouteOpen = { route: 'open'; objectName: string; unit: UnitKey; line
 
 export interface MsgCtx {
   fetch?: typeof fetchConsistencyCorpus;
+  listNames?: typeof fetchProcessNames;
   /** Naming-convention prefixes, injected by the vscode layer from the shared lint config. */
   namingPrefixes?: NamingPrefixes;
 }
@@ -24,8 +25,8 @@ export async function handleConsistencyMessage(
     return { route: 'open', objectName: msg.objectName, unit: msg.unit, line: msg.line };
   }
   if (msg.type === 'listProcesses') {
-    const { processes } = await fetch(cfg);
-    return { type: 'processList', names: filterProcessNames(processes.map(p => p.name), msg.filter) };
+    const names = await (ctx.listNames ?? fetchProcessNames)(cfg);
+    return { type: 'processList', names: filterProcessNames(names, msg.filter) };
   }
   if (msg.type === 'scan') {
     const { processes, unreadable } = await fetch(cfg);

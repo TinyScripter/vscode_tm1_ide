@@ -25,11 +25,11 @@ export function handleCommitResult(msg: Extract<HostToWebview, { type: 'commitRe
     const all = msg.errors || [];
     const list = all.slice(0, 5).map(e => '• ' + (e && e.message ? e.message : String(e))).join('\n');
     const more = all.length > 5 ? '\n' + fmt(L, 'andMore', all.length - 5) : '';
-    showError(fmt(L, 'saveErrorsCount', all.length));
-    void askConfirm({
-      message: fmt(L, 'saveErrorsCount', all.length),
-      detail: list + more,
-      yes: L.ok,
+    const title = all.length === 1 ? L.saveErrorsOne : fmt(L, 'saveErrorsCount', all.length);
+    showError(title);
+    // Reload throws the draft away for the server state — the way out when someone else changed the dimension.
+    void askConfirm({ message: title, detail: list + more, yes: L.reloadFromServer }).then((reload) => {
+      if (reload && state.data) { vscode.postMessage({ type: 'discard', hier: state.data.hierName }); }
     });
   }
 }

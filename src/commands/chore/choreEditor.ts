@@ -1,4 +1,5 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
+import { nameCharError } from '../../utils/objectNameMessage';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
@@ -11,7 +12,7 @@ import {
   choreExists,
   getChoreDetail as getChoreDetailApi,
 } from '../../tm1Rest/choreApi';
-import { listProcesses, getProcess } from '../../tm1Rest/processApi';
+import { listProcesses, getProcessParameters } from '../../tm1Rest/processApi';
 import { getChoreEditorHtml } from './choreEditorWebview';
 import type { ChoreDetail, HostToWebview, WebviewToHost } from '../../webviewClient/choreEditor/protocol';
 import { mapChoreDetailFromApi } from './choreEditorPure';
@@ -19,12 +20,13 @@ import {
   saveChore,
   saveChoreAs,
   ChoreSaveError,
+  ChoreConflictError,
   type ChoreSaveAsOutcome,
   type ChoreSaveDeps,
   type ChoreSaveOutcome,
   type ProcessParamDef,
 } from './choreSavePure';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { runCancellableExecution } from '../../runState/runCancellableProcess';
 import { errMsg } from '../../utils/errMsg';
 import { registerWindow, unregisterWindow } from '../../workbench/windowRegistry';
@@ -66,7 +68,7 @@ export class ChoreEditorManager {
       return;
     }
 
-    const serverLabel = formatServerLabel(config?.serverUrl, getServerNameByUrl);
+    const serverLabel = formatServerLabel(config);
     const baseTitle = isNew ? vscode.l10n.t('New Chore') : `Chore: ${choreName}`;
     const panelTitle = serverLabel ? `${serverLabel} : ${baseTitle}` : baseTitle;
     const panel = vscode.window.createWebviewPanel(
@@ -97,12 +99,17 @@ export class ChoreEditorManager {
     });
     panel.webview.html = getChoreEditorHtml(panel.webview, this._extensionUri);
 
+    // The chore as loaded: a save that finds something else on the server asks
+    // first instead of silently writing back this state (E2E w-conc-F2).
+    let opened: ChoreDetail | undefined;
+
     // Load data and send initData
     try {
       const processNames = await _fetchProcessNames(config);
       let chore: ChoreDetail | null = null;
       if (!isNew && choreName) {
         chore = await _fetchChoreDetail(choreName, config);
+        opened = chore;
       }
       // StartTime is written back as a UTC (`Z`) value: TM1 preserves the absolute
       // instant (normalizing to its own standard offset) so no offset probe is needed.
@@ -185,7 +192,7 @@ export class ChoreEditorManager {
         title: vscode.l10n.t('Save chore as…'),
         prompt: vscode.l10n.t('New chore name'),
         value: `${sourceName || choreData.Name}_copy`,
-        validateInput: v => v.trim() ? null : vscode.l10n.t('Name must not be empty.'),
+        validateInput: v => nameCharError(v),
       });
       // Every exit has to answer the webview, or its Save buttons — disabled for
       // the duration of the save — would stay disabled for good.
@@ -194,7 +201,7 @@ export class ChoreEditorManager {
         return;
       }
       const targetName = answer.trim();
-      if (targetName === sourceName) {
+      if (targetName.toLowerCase() === sourceName.toLowerCase()) {
         postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
         vscode.window.showWarningMessage(vscode.l10n.t('Name unchanged. Use "Save" instead.'));
         return;
@@ -251,6 +258,12 @@ export class ChoreEditorManager {
       const wasNew = msg.isNew as boolean;
       const choreData = msg.choreData as ChoreDetail;
       const thenExecute = !!msg.thenExecute;
+      const badName = wasNew ? nameCharError(String(choreData.Name ?? '')) : undefined;
+      if (badName) {
+        void vscode.window.showErrorMessage(badName);
+        postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
+        return;
+      }
 
       // A load whose $expand came back empty would otherwise let "Save" wipe the
       // chore's task list without a word. Require an explicit confirmation —
@@ -272,7 +285,25 @@ export class ChoreEditorManager {
       }
 
       try {
-        const outcome = await _saveChore(wasNew, msg.originalName as string, choreData, config);
+        let outcome: ChoreSaveOutcome;
+        try {
+          outcome = await _saveChore(wasNew, msg.originalName as string, choreData, config, opened);
+        } catch (err) {
+          if (!(err instanceof ChoreConflictError)) { throw err; }
+          const overwrite = vscode.l10n.t('Overwrite');
+          const answer = await vscode.window.showWarningMessage(
+            vscode.l10n.t('Chore "{0}" was changed on the server since it was opened. Overwrite those changes?', msg.originalName as string),
+            { modal: true, detail: vscode.l10n.t('Nothing has been written yet. To see the other changes, close the editor and open the chore again.') },
+            overwrite,
+          );
+          if (answer !== overwrite) {
+            postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
+            return;
+          }
+          outcome = await _saveChore(wasNew, msg.originalName as string, choreData, config, err.current);
+        }
+        // No read-back: the guard is off until the next open; a stale base would take our own save for a foreign one.
+        opened = outcome.stored;
         refreshTree();
 
         // Closed during the save: re-registering the dead panel would make
@@ -363,9 +394,10 @@ async function _fetchProcessParams(
   config: Tm1Config,
   processName: string,
 ): Promise<Array<ProcessParamDef & { value: string }>> {
-  const proc = await getProcess(config, processName);
-  return ((proc.Parameters ?? []) as any[]).map((p: any) => ({
-    name: p.Name as string,
+  // Parameters only: the full process (code, variables, data source) is
+  // 10-200 KB per task, and the webview asks once per task on open.
+  return (await getProcessParameters(config, processName)).map((p) => ({
+    name: p.Name,
     type: p.Type === 1 || p.Type === 'Numeric' ? 'Numeric' : 'String',
     value: p.Value != null ? String(p.Value) : '',
   }));
@@ -398,8 +430,9 @@ async function _saveChore(
   originalName: string,
   choreData: ChoreDetail,
   config: Tm1Config,
+  expected?: ChoreDetail,
 ): Promise<ChoreSaveOutcome> {
-  return saveChore(_saveDeps(config), { isNew, originalName, choreData });
+  return saveChore(_saveDeps(config), { isNew, originalName, choreData, expected });
 }
 
 /** Create a copy of the edited chore under `targetName` (POST inactive, then activate). */

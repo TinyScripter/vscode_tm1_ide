@@ -168,7 +168,7 @@ describe('sort and level are select fields, not forms', () => {
   let sortiert: string[];
   let ebenen: (number | null)[];
   const stummel = () => ({
-    setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+    setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
     applyLayer: () => {}, previewLayer: () => {}, setAlias: () => {},
     setSort: (m: string) => { sortiert.push(m); },
     setLevel: (n: number | null) => { ebenen.push(n); },
@@ -278,7 +278,7 @@ describe('sort and level on the load path', () => {
   it('accepts the level list only for THIS dimension', () => {
     const els = bauDom();
     initViewControls({
-      setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+      setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
       applyLayer: () => {}, previewLayer: () => {}, setAlias: () => {},
       setSort: () => {}, setLevel: () => {}, setAttrColumns: () => {},
     });

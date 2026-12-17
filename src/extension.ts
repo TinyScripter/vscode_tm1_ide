@@ -11,13 +11,15 @@ import {
   initServerManager, runStateMigrations, getGitProfile, watchBrowserSessionExpiry,
 } from './commands/serverManager';
 import { setExtensionContext } from './utils/extensionContext';
-import { setGitEnabledResolver, setV12Resolver, setImpersonationResolver } from './providers/tm1TreeNodes';
+import { setGitEnabledResolver, setV12Resolver, setImpersonationResolver, setRightsResolver } from './providers/tm1TreeNodes';
+import { forgetUserRole, getUserRole, isModelAdmin, mayUseSecurity, readUserRole } from './serverState/userRole';
 import { initializeGitConfigPanel, openGitConfigPanel } from './commands/git/gitConfigPanel';
 import { registerFileCommands } from './commands/fileCommands';
 import { registerApplicationCommands } from './commands/applicationCommands';
 import { initializeTransactionLog } from './commands/transactionLog';
 import { initializeProcessCoverage } from './commands/processCoverage';
 import { initPanelIcons } from './webviews/panelIcons';
+import { warmMonacoVendor } from './webviews/monacoEditorChrome';
 import { applyMaxSocketsSetting } from './tm1Rest/transport/agent';
 import { MdxRunnerManager } from './commands/mdx/mdxRunner';
 import { warmCache, invalidateCache } from './providers/fetchNames';
@@ -27,7 +29,7 @@ import { Tm1TreeDataProvider } from './providers/tm1TreeDataProvider';
 import { TreeExpansionStore } from './providers/treeExpansionStore';
 import { SandboxTracker, setSandboxTrackerSingleton, setServerIdResolver } from './tm1Rest/sandboxTracker';
 import { registerSandboxCommands } from './commands/sandbox/sandboxCommands';
-import { getServerIdByConfig, onProfileRemoved, setDeferredRestore } from './serverState/state';
+import { _connectedConfigs, getServerIdByConfig, onProfileRemoved, setDeferredRestore } from './serverState/state';
 import { _clearSandboxEnabledCache } from './tm1Rest/sandboxApi';
 import { closeAllSessions } from './tm1Client';
 import { Tm1TreeDragDropController } from './providers/tm1TreeDragDrop';
@@ -89,9 +91,12 @@ import { registerValueNamingCommand } from './commands/tiValueNaming/tiValueNami
 import { registerConsolidationCompareCommand } from './commands/consolidationCompare/consolidationCompareCommand';
 import { registerReleaseNotesCommand } from './commands/releaseNotes/releaseNotesCommand';
 import { setUiLanguage } from './webviews/webviewShell';
+import { setErrTranslator } from './utils/errMsg';
 import { disposeAllOutputChannels, outputChannel } from './utils/outputChannel';
 import { setIntegratedLoginLog } from './tm1Rest/transport/integratedSession';
 import { setBestEffortSink } from './tm1Rest/bestEffort';
+import { readNumberSetting } from './utils/numberSetting';
+import { setDisplayLanguage } from './utils/displayFormat';
 
 let _treeDataProvider: Tm1TreeDataProvider | undefined;
 
@@ -159,6 +164,7 @@ function warnIfPlaintextPasswordSetting(context: vscode.ExtensionContext): void 
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   initPanelIcons(context.extensionUri);
+  context.subscriptions.push(warmMonacoVendor(context.extensionUri));
   const traceEnabled = vscode.workspace.getConfiguration('tm1').get<boolean>('diagnostics.logActivationTiming', false);
   const timer = makeTimer(traceEnabled);
   const tActivateStart = performance.now();
@@ -206,6 +212,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const tplStorage = new ProcessTemplateStorage(context);
   // `<html lang>` aller Webview-Shells (B17).
   setUiLanguage(vscode.env.language);
+  setDisplayLanguage(vscode.env.language);
+  setErrTranslator(vscode.l10n.t);
 
   const expansionStore = new TreeExpansionStore(context.workspaceState);
   context.subscriptions.push({ dispose: () => { void expansionStore.dispose(); } });
@@ -227,6 +235,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // Same timing condition: the `-imp` suffix on the server node decides
   // whether "Impersonate User…" or "Stop Impersonating" appears in the menu.
   setImpersonationResolver((serverId) => getServerConfig(serverId)?.impersonate !== undefined);
+  setRightsResolver((serverId) => {
+    const role = getUserRole(serverId);
+    return { security: mayUseSecurity(role), model: isModelAdmin(role) };
+  });
   initializeGitConfigPanel(context.extensionUri);
   // One-time globalState migrations, gated by `tm1.state.version` (legacy git
   // settings → per-server profiles, then the process-grouping overrides).
@@ -336,7 +348,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   };
 
   treeDataProvider.setVisibilityProbe(() => treeView.visible);
-  const autoRefreshMs = vscode.workspace.getConfiguration('tm1').get<number>('objectExplorerAutoRefreshMs', 0);
+  const autoRefreshMs = readNumberSetting('tm1.objectExplorerAutoRefreshMs');
   if (autoRefreshMs > 0) {
     treeDataProvider.startAutoRefresh(autoRefreshMs);
   }
@@ -344,7 +356,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const getActiveServer = () => getActiveServerName(context);
   const getServerNameForUrl = (serverUrl: string) =>
     getAllServers(context).find(s => s.serverUrl === serverUrl)?.name;
-  setServerNameResolver(getServerNameForUrl);
+  setServerNameResolver(getServerNameForUrl, (serverId) => getAllServers(context).find(s => s.id === serverId)?.name);
 
   const processEditorManager = await timer.run('ProcessEditorManager:construct', () => new ProcessEditorManager(
     (srv) => snippetStorage.getFiltered(srv),
@@ -426,10 +438,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // a wasted 5-REST burst that would 401 if no profile matched the
     // default URL (P1-7).
     const cfg = getServerConfig(serverId);
-    if (cfg) { invalidateCache(undefined, cfg.serverUrl); warmCache(cfg); }
+    if (cfg) {
+      invalidateCache(undefined, cfg.serverUrl); warmCache(cfg);
+      void readUserRole(serverId, cfg).then((changed) => { if (changed) { treeDataProvider.refresh(); } });
+    }
   }));
 
   context.subscriptions.push(onDisconnected.event(({ serverId, serverUrl }) => {
+    forgetUserRole(serverId);
     treeDataProvider.clearCategoryCacheForServer(serverId);
     treeDataProvider.refresh();
     _clearSandboxEnabledCache(serverUrl);
@@ -441,8 +457,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     dropRunsForServer(serverUrl);
     disposeAllForServer(serverUrl);
   }));
-  context.subscriptions.push(onServerChanged.event(() => {
+  context.subscriptions.push(onServerChanged.event((kind) => {
     treeDataProvider.refresh();
+    // Impersonation changes whose rights the tree shows: re-read the effective role.
+    if (kind !== 'impersonation') { return; }
+    for (const serverId of [..._connectedConfigs.keys()]) {
+      const cfg = getServerConfig(serverId);
+      if (cfg) { void readUserRole(serverId, cfg).then((changed) => { if (changed) { treeDataProvider.refresh(); } }); }
+    }
   }));
 
   const ctx: ActivationContext = {

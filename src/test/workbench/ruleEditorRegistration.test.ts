@@ -10,18 +10,23 @@ import * as vscode from 'vscode';
 vi.mock('../../tm1Client', () => ({ apiRequest: vi.fn(), assertOk: vi.fn() }));
 // tm1Rest/ modules import tm1Rest/client directly; same doubles there (docs/architecture/import-rules.md).
 vi.mock('../../tm1Rest/client', async () => await import('../../tm1Client'));
-vi.mock('../../tm1Rest/cubeApi', () => ({
-  getCubeRules: vi.fn(),
-  updateCubeRules: vi.fn(),
-  getCubeDimensionNames: vi.fn(),
-  listCubes: vi.fn(),
-}));
+vi.mock('../../tm1Rest/cubeApi', () => {
+  const getCubeRules = vi.fn();
+  return {
+    getCubeRules,
+    // The editor loads text and ETag in one read; the tests set the text via getCubeRules.
+    getCubeRulesWithEtag: vi.fn(async (cfg: unknown, cube: string) => ({ rules: await getCubeRules(cfg, cube), etag: 'E1' })),
+    updateCubeRules: vi.fn(),
+    getCubeDimensionNames: vi.fn(),
+    listCubes: vi.fn(),
+  };
+});
 vi.mock('../../commands/rule/ruleEditorMonacoWebview', () => ({ getRuleEditorMonacoHtml: vi.fn(() => '<html></html>') }));
 vi.mock('../../tiLogicVisualizer/rulesLinter', () => ({
   lintRules: vi.fn(() => []),
   lintRulesServer: vi.fn().mockResolvedValue([]),
 }));
-vi.mock('../../providers/fetchNames', () => ({ fetchNames: vi.fn() }));
+vi.mock('../../providers/fetchNames', () => ({ fetchNames: vi.fn(), onNamesChanged: vi.fn(() => () => {}) }));
 vi.mock('../../elementQualifier/qualifyElements', () => ({ qualifyElements: vi.fn() }));
 vi.mock('../../elementQualifier/cubeElementIndex', () => ({
   buildCubeElementIndex: vi.fn(), invalidateCubeIndex: vi.fn(),

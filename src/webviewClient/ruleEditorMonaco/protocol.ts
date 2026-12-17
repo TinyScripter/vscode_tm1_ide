@@ -61,7 +61,13 @@ export type HostToWebview =
       warnings: QualifyWarning[];
     }
   | { type: 'qualifyResult'; ok: false; message: string }
-  | { type: 'revealLine'; line: number };
+  | { type: 'revealLine'; line: number }
+  /**
+   * Someone else saved the rules since this editor loaded them: open the merge
+   * dialog. `base` = the text the editor opened, `server` = what TM1 holds now,
+   * `etag` = its ETag; a save that builds on it sends it back as `resolvedEtag`.
+   */
+  | { type: 'conflictOpen'; cubeName: string; etag: string; base: string; server: string };
 
 // ── Webview → Host ──────────────────────────────────────────────
 export type WebviewToHost =
@@ -69,7 +75,7 @@ export type WebviewToHost =
   | { type: 'openExternal'; url: string }
   | { type: 'requestPaste' }
   | { type: 'requestCopy'; text: string }
-  | { type: 'save'; rulesText: string }
+  | { type: 'save'; rulesText: string; resolvedEtag?: string }
   | {
       type: 'getCompletions';
       context: 'dimensions' | 'cubes' | 'cubesWithDims';

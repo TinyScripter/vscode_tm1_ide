@@ -14,6 +14,7 @@
 // second reason: they answer in the WEBVIEW's shapes (`SubsetRef`), which is
 // presentation, not transport.
 import * as vscode from 'vscode';
+import { nameCharError } from '../../utils/objectNameMessage';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { cacheScope } from '../../tm1Rest/transport/session';
 import {
@@ -94,6 +95,8 @@ export async function saveSubset(
   /** Pre-decided in a bulk run; in the single-item case it stays a confirmation prompt. */
   flatten: FlattenChoice = 'ask',
 ): Promise<string | typeof SAVE_CANCELLED> {
+  const badName = nameCharError(subsetName);
+  if (badName) { throw new Error(badName); }
   const exists = await subsetExists(config, dimName, hierName, subsetName, isPrivate);
 
   if (exists && !overwrite) {
@@ -264,6 +267,8 @@ export async function saveExpressionSubset(
   dimName: string, hierName: string, subsetName: string, isPrivate: boolean,
   expression: string, overwrite: boolean, config: Tm1Config, alias: string | null,
 ): Promise<string> {
+  const badName = nameCharError(subsetName);
+  if (badName) { throw new Error(badName); }
   const exists = await subsetExists(config, dimName, hierName, subsetName, isPrivate);
   if (exists && !overwrite) {
     throw new Error(vscode.l10n.t('Subset "{0}" already exists. Confirm overwriting it in the dialog.', subsetName));

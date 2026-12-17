@@ -341,7 +341,8 @@ describe('tiSignatures — param counts and types', () => {
   it('LogOutput has 2 params: string Severity, string Message', () => {
     const sig = KNOWN_SIGNATURES.get('logoutput')!;
     expect(sig.minParams).toBe(2);
-    expect(sig.maxParams).toBe(2);
+    // v12 compiles a third numeric argument, 11.8 refuses it (measured by compile probe on 11.8 and 12, 2026-12-05).
+    expect(sig.maxParams).toBe(3);
     expect(sig.params[0]).toMatchObject({ name: 'Severity', type: 'string' });
     expect(sig.params[1]).toMatchObject({ name: 'Message', type: 'string' });
   });
@@ -424,16 +425,18 @@ describe('tiSignatures — param counts and types', () => {
   });
 
   // ── Prio-A gap-fill 2026-05-13 ──────────────────────────────────────────────
-  it('HierarchyElementInsert: Weight is optional → minParams=5, maxParams=6', () => {
+  it('HierarchyElementInsert takes exactly five arguments — no Weight', () => {
+    // A sixth argument (number or string) is refused: measured by compile probe on 11.8 and 12, 2026-12-05.
     const sig = KNOWN_SIGNATURES.get('hierarchyelementinsert')!;
     expect(sig.minParams).toBe(5);
-    expect(sig.maxParams).toBe(6);
-    expect(sig.params[5]).toMatchObject({ name: 'Weight', type: 'numeric' });
+    expect(sig.maxParams).toBe(5);
+    expect(sig.params).toHaveLength(5);
   });
 
-  it('AsciiOutputOpen accepts optional OpeningMode → minParams=1, maxParams=2', () => {
+  it('AsciiOutputOpen requires the OpeningMode → minParams=2, maxParams=2', () => {
+    // AsciiOutputOpen('f'); is refused ("Unexpected parenthesis"): measured by compile probe on 11.8 and 12, 2026-12-05.
     const sig = KNOWN_SIGNATURES.get('asciioutputopen')!;
-    expect(sig.minParams).toBe(1);
+    expect(sig.minParams).toBe(2);
     expect(sig.maxParams).toBe(2);
     expect(sig.params[1]).toMatchObject({ name: 'OpeningMode', type: 'numeric' });
   });
@@ -469,20 +472,24 @@ describe('tiSignatures — param counts and types', () => {
     expect(sig.params[3]).toMatchObject({ name: 'Index', type: 'numeric' });
   });
 
-  it('AttrPutS/N accept optional LocaleCode + PassSecurity (overloaded) → min=4, max=6', () => {
+  it('AttrPutS accepts optional LocaleCode + PassSecurity (min=4, max=6); AttrPutN only a LocaleCode (max=5)', () => {
     // Real bedrock-Aufrufe (}bedrock.dim.clone.pro):
     //   AttrPutS(val, dim, elem, attr)              — 4-arg
     //   AttrPutS(val, dim, elem, attr, 1)           — 5-arg (PassSec)
     //   AttrPutS(val, dim, elem, attr, 'en')        — 5-arg (LocaleCode)
     //   AttrPutS(val, dim, elem, attr, 'en', 1)     — 6-arg (Locale + PassSec)
     // Param[4]+[5] are type='any' so that both arg types are accepted.
-    for (const key of ['attrputs', 'attrputn']) {
-      const sig = KNOWN_SIGNATURES.get(key)!;
-      expect(sig.minParams).toBe(4);
-      expect(sig.maxParams).toBe(6);
-      expect(sig.params[4].type).toBe('any');
-      expect(sig.params[5].type).toBe('any');
-    }
+    const sigS = KNOWN_SIGNATURES.get('attrputs')!;
+    expect(sigS.minParams).toBe(4);
+    expect(sigS.maxParams).toBe(6);
+    expect(sigS.params[4].type).toBe('any');
+    expect(sigS.params[5].type).toBe('any');
+    // AttrPutN(1,'d','e','a','l') compiles; a numeric fifth or any sixth
+    // argument is refused (measured by compile probe on 11.8 and 12, 2026-12-05).
+    const sigN = KNOWN_SIGNATURES.get('attrputn')!;
+    expect(sigN.minParams).toBe(4);
+    expect(sigN.maxParams).toBe(5);
+    expect(sigN.params[4]).toMatchObject({ name: 'LocaleCode', type: 'string' });
   });
 
   it('SetOutputCharacterSet has 2 string params (FileName, CharacterSet)', () => {
@@ -494,11 +501,12 @@ describe('tiSignatures — param counts and types', () => {
     expect(sig.returnType).toBe('void');
   });
 
-  it('SetInputCharacterSet accepts 1 or 2 args (1-arg = current datasource)', () => {
+  it('SetInputCharacterSet takes exactly one argument', () => {
+    // A second argument is refused: measured by compile probe on 11.8 and 12, 2026-12-05.
     // Real bedrock-Aufruf: SetInputCharacterSet(pCharacterSet); — 1 Arg.
     const sig = KNOWN_SIGNATURES.get('setinputcharacterset')!;
     expect(sig.minParams).toBe(1);
-    expect(sig.maxParams).toBe(2);
+    expect(sig.maxParams).toBe(1);
     expect(sig.params.every(p => p.type === 'string')).toBe(true);
   });
 

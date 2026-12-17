@@ -6,6 +6,7 @@ import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { Group } from '../types/group';
 import { isSystemGroup } from '../types/group';
 import { encodeKey } from './_odata';
+import { MAX_GROUP_NAME_LENGTH, groupNameTooLong } from '../core/userValidators';
 
 interface GroupsResponse {
   value: Array<{ Name: string; Users?: unknown[] }>;
@@ -24,6 +25,10 @@ export async function listGroups(cfg: Tm1Config): Promise<Group[]> {
 }
 
 export async function createGroup(cfg: Tm1Config, name: string): Promise<void> {
+  // Last line of defence: a longer name takes the whole server down.
+  if (groupNameTooLong(name)) {
+    throw new Error(`Group name must be at most ${MAX_GROUP_NAME_LENGTH} bytes (UTF-8)`);
+  }
   const res = await apiRequest('POST', 'Groups', JSON.stringify({ Name: name }), undefined, cfg);
   assertOk(res, 'createGroup');
 }

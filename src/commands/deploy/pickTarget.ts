@@ -9,6 +9,7 @@
 import * as vscode from 'vscode';
 import { getConnectedIds, getServerConfig, getServerNameByUrl } from '../../serverState/state';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
+import { sameInstance } from '../../utils/serverUrl';
 
 /** Profile name, else host:port, else the bare URL. */
 export function pickServerLabel(serverUrl?: string, fallback = ''): string {
@@ -35,10 +36,19 @@ export interface PickedTarget {
  * `undefined` means: nothing to do — either there is no target (in which
  * case the message has already gone out) or the user cancelled.
  */
+/**
+ * Connected profiles that can be a deploy target. Not the profile id alone: a
+ * second profile on the same instance would deploy onto the source (E2E git-F6).
+ */
+export function otherInstanceIds(sourceServerId: string): string[] {
+  const source = getServerConfig(sourceServerId);
+  return getConnectedIds().filter(id => id !== sourceServerId && !sameInstance(getServerConfig(id), source));
+}
+
 export async function pickTargetServer(
   sourceServerId: string, title: string, placeHolder?: string,
 ): Promise<PickedTarget | undefined> {
-  const targetIds = getConnectedIds().filter(id => id !== sourceServerId);
+  const targetIds = otherInstanceIds(sourceServerId);
   if (targetIds.length === 0) {
     vscode.window.showInformationMessage(
       vscode.l10n.t('No other connected servers. Connect a target server first.'));

@@ -10,12 +10,13 @@ function encKey(s: string): string { return encodeODataKey(s); }
 function escLit(s: string): string { return encodeURIComponent(escapeODataKey(s)); }
 
 /**
- * Build the Elements page path. Default hierarchy = dim name. Fetches
+ * Build the Elements page path of hierarchy `hier`. Fetches
  * `pageSize + 1` rows so the caller can detect `hasMore`.
  */
-export function buildElementsPagePath(dim: string, query: string, skip: number, pageSize: number): string {
+export function buildElementsPagePath(dim: string, hier: string, query: string, skip: number, pageSize: number): string {
   const d = encKey(dim);
+  const h = encKey(hier);
   const q = query.trim();
   const filter = q ? `&$filter=contains(tolower(Name),'${escLit(q.toLowerCase())}')` : '';
-  return `Dimensions('${d}')/Hierarchies('${d}')/Elements?$select=Name,Attributes&$top=${pageSize + 1}&$skip=${skip}${filter}`;
+  return `Dimensions('${d}')/Hierarchies('${h}')/Elements?$select=Name,Attributes&$top=${pageSize + 1}&$skip=${skip}${filter}`;
 }

@@ -4,6 +4,7 @@ import { getL10n, fmt } from '../_shared/l10n';
 import { matchStatementLine } from './ruleLines';
 import { formulaWithValues } from './formulaValues';
 import { vscode } from './vscodeApi';
+import { fmtNumber } from '../../utils/displayFormat';
 
 const L = getL10n();
 
@@ -38,7 +39,7 @@ function isZero(v: number | string | null): boolean {
 }
 
 function fmtVal(v: number | string | null): string {
-  if (typeof v === 'number') { return v.toLocaleString(); }
+  if (typeof v === 'number') { return fmtNumber(v); }
   return v == null ? '' : String(v);
 }
 

@@ -1,7 +1,7 @@
 // src/commands/applicationOverviewPure.ts
 // Applications overview: rows/KPIs from the walked tree, plus the workbook scan
 // (which cubes and dimensions a Perspectives/PAx workbook names in its formulas).
-import JSZip = require('jszip');
+import { zipEntries } from '../utils/zipEntries';
 import type { AppTreeEntry } from '../tm1Rest/applicationsApi';
 import { normalizeElementName } from '../utils/tm1ElementName';
 import type { KpiValue, OverviewRow } from '../webviews/objectOverview/overviewTypes';
@@ -16,37 +16,99 @@ for (const f of ['DBRW', 'DBR', 'TM1RPTVIEW', 'VIEW']) { OBJECT_ARG[f] = { arg: 
 for (const f of ['DBS', 'DBSW', 'DBSS']) { OBJECT_ARG[f] = { arg: 1, kind: 'cube' }; }
 OBJECT_ARG.DBSA = { arg: 1, kind: 'dimension' };
 for (const f of ['DBRA', 'SUBNM', 'DIMNM', 'DIMIX', 'DIMSIZ', 'ELLEV', 'ELPAR', 'ELPARN', 'ELCOMP', 'ELCOMPN',
-  'ELISANC', 'ELISCOMP', 'ELISPAR', 'ELWEIGHT', 'ELDTYPE', 'ATTRS', 'ATTRN']) { OBJECT_ARG[f] = { arg: 0, kind: 'dimension' }; }
+  'ELISANC', 'ELISCOMP', 'ELISPAR', 'ELWEIGHT', 'ELDTYPE', 'ATTRS', 'ATTRN', 'TM1RPTTITLE']) { OBJECT_ARG[f] = { arg: 0, kind: 'dimension' }; }
+// Active forms: TM1RPTROW(view, "Srv:Dim", …).
+OBJECT_ARG.TM1RPTROW = { arg: 1, kind: 'dimension' };
 
-// Only a COMPLETE string literal counts: `DBRW("Srv:Cube",…)`. A literal that is
-// concatenated (`"Srv:"&B1`) or a cell reference (`DBRW($B$1,…)`) — the common
-// case, ~60,000 of ~60,150 DBRW on the test server — names nothing checkable.
+// The object argument is rarely a literal: of ~118,000 calls in 126 workbooks
+// (2026-12-11) 3 were `"Srv:Cube"`, ~96,000 a cell reference or defined name
+// (`DBRW($B$1,…)`, `DBRW(SERVER_CUBE,…)`) and ~23,000 a concatenation
+// (`$B$1&":"&$C$1`). References are read through the workbook's cached cell
+// values (`Resolve`); what still cannot be evaluated names nothing checkable.
 const FUNC_RE = new RegExp(`(?<![A-Za-z0-9_.])(?:_xll\\.)?(${Object.keys(OBJECT_ARG).join('|')})\\(`, 'gi');
 
+/** Cached string value behind a cell reference or defined name on `sheet`; undefined = unknown. */
+export type Resolve = (sheet: string, token: string) => string | undefined;
+
+/** Index of the quote closing the one at `i` (`"` text or `'` sheet name; doubled = escaped), or the end. */
+function closeQuote(s: string, i: number): number {
+  const q = s[i];
+  for (i++; i < s.length; i++) {
+    if (s[i] === q) {
+      if (s[i + 1] !== q) { return i; }
+      i++;
+    }
+  }
+  return i;
+}
+
+/** Split at top-level `&` (outside strings and parentheses). */
+function splitConcat(expr: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i];
+    if (c === '"' || c === "'") { i = closeQuote(expr, i); continue; }
+    if (c === '(') { depth++; } else if (c === ')') { depth--; } else if (c === '&' && depth === 0) { parts.push(expr.slice(start, i)); start = i + 1; }
+  }
+  parts.push(expr.slice(start));
+  return parts;
+}
+
+/** Whether the first `(` closes at the last character (`(a)&(b)` does not). */
+function wrapped(expr: string): boolean {
+  if (!expr.startsWith('(')) { return false; }
+  let depth = 0;
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i];
+    if (c === '"' || c === "'") { i = closeQuote(expr, i); continue; }
+    if (c === '(') { depth++; } else if (c === ')' && --depth === 0) { return i === expr.length - 1; }
+  }
+  return false;
+}
+
 /**
- * The `n`-th argument (0-based) of the call whose `(` ends at `from`, if it
- * is one complete string literal; undefined otherwise. Excel escapes `"` as
- * `""`; `,` and `;` both separate arguments (locale).
+ * Value of an argument made of string literals, cell references, defined names,
+ * parentheses and `&`. Anything else (a function call, arithmetic) is undefined.
  */
-function literalArg(formula: string, from: number, n: number): string | undefined {
+function evalArg(expr: string, sheet: string, resolve?: Resolve, depth = 0): string | undefined {
+  const e = expr.trim();
+  if (!e || depth > 8) { return undefined; }
+  if (wrapped(e)) { return evalArg(e.slice(1, -1), sheet, resolve, depth + 1); }
+  const parts = splitConcat(e);
+  if (parts.length > 1) {
+    let out = '';
+    for (const p of parts) {
+      const v = evalArg(p, sheet, resolve, depth + 1);
+      if (v === undefined) { return undefined; }
+      out += v;
+    }
+    return out;
+  }
+  const lit = /^"((?:[^"]|"")*)"$/.exec(e);
+  if (lit) { return lit[1].replace(/""/g, '"'); }
+  // Defined names may start with any letter, not only A-Z (e.g. an umlaut).
+  return /^(?:'(?:[^']|'')+'!|[^'"!&(),;\s]+!)?[$\p{L}_\\][\p{L}\p{N}_.$]*$/u.test(e) ? resolve?.(sheet, e) : undefined;
+}
+
+/**
+ * The raw text of the `n`-th argument (0-based) of the call whose `(` ends at
+ * `from`. Excel escapes `"` as `""`; `,` and `;` both separate arguments (locale).
+ */
+function objectArg(formula: string, from: number, n: number): string | undefined {
   let depth = 0;
   let arg = 0;
   let start = from;
   for (let i = from; i < formula.length; i++) {
     const c = formula[i];
-    if (c === '"') {
-      i++;
-      while (i < formula.length && !(formula[i] === '"' && formula[i + 1] !== '"')) { i += formula[i] === '"' ? 2 : 1; }
-      continue;
-    }
+    // `'…'` is a quoted sheet name, which may hold a comma: `'A,B'!$B$1`.
+    if (c === '"' || c === "'") { i = closeQuote(formula, i); continue; }
     if (c === '(') { depth++; continue; }
     const end = depth === 0 && (c === ',' || c === ';' || c === ')');
     if (c === ')' && depth > 0) { depth--; continue; }
     if (!end) { continue; }
-    if (arg === n) {
-      const m = /^\s*"((?:[^"]|"")*)"\s*$/.exec(formula.slice(start, i));
-      return m ? m[1].replace(/""/g, '"') : undefined;
-    }
+    if (arg === n) { return formula.slice(start, i); }
     if (c === ')') { return undefined; }
     arg++;
     start = i + 1;
@@ -71,22 +133,41 @@ function decodeXml(s: string): string {
 }
 
 /** Distinct literal references with the sheets they occur on. Exported for tests. */
-export function scanFormulas(formulas: FormulaAt[]): WorkbookRef[] {
+export function scanFormulas(formulas: FormulaAt[], resolve?: Resolve): WorkbookRef[] {
+  const args = new Set<string>();
+  for (const { sheet, formula } of formulas) { collectArgs(formula, sheet, args); }
+  return refsFromArgs(args, resolve);
+}
+
+/**
+ * Object arguments of the formula's TM1 calls into `into`, as `kind \0 sheet \0 text`.
+ * Thousands of calls share a handful of arguments (`$B$1`), so only those are kept.
+ */
+function collectArgs(formula: string, sheet: string, into: Set<string>): void {
+  for (const m of formula.matchAll(FUNC_RE)) {
+    const { arg, kind } = OBJECT_ARG[m[1].toUpperCase()];
+    const text = objectArg(formula, m.index + m[0].length, arg);
+    if (text === undefined) { continue; }
+    const key = `${kind}\0${sheet}\0${text}`;
+    // A slice of the formula would keep the whole sheet XML alive; copy the new key.
+    if (!into.has(key)) { into.add(Buffer.from(key).toString()); }
+  }
+}
+
+function refsFromArgs(args: Set<string>, resolve?: Resolve): WorkbookRef[] {
   const seen = new Map<string, WorkbookRef>();
-  for (const { sheet, formula } of formulas) {
-    for (const m of formula.matchAll(FUNC_RE)) {
-      const { arg, kind } = OBJECT_ARG[m[1].toUpperCase()];
-      const literal = literalArg(formula, m.index + m[0].length, arg);
-      if (literal === undefined) { continue; }
-      const parts = literal.split(':');
-      // No colon = name only (the workbook's default server).
-      const [server, name] = parts.length > 1 ? [parts[0], parts[1]] : ['', parts[0]];
-      if (!name.trim()) { continue; }
-      const key = `${kind}|${normalizeElementName(server)}|${normalizeElementName(name)}`;
-      const ref = seen.get(key) ?? { kind, server, name, sheets: [] };
-      if (!ref.sheets.includes(sheet)) { ref.sheets.push(sheet); }
-      seen.set(key, ref);
-    }
+  for (const a of args) {
+    const [kind, sheet, text] = a.split('\0') as ['cube' | 'dimension', string, string];
+    const literal = evalArg(text, sheet, resolve);
+    if (literal === undefined) { continue; }
+    const parts = literal.split(':');
+    // No colon = name only (the workbook's default server).
+    const [server, name] = parts.length > 1 ? [parts[0], parts[1]] : ['', parts[0]];
+    if (!name.trim()) { continue; }
+    const key = `${kind}|${normalizeElementName(server)}|${normalizeElementName(name)}`;
+    const ref = seen.get(key) ?? { kind, server, name, sheets: [] };
+    if (!ref.sheets.includes(sheet)) { ref.sheets.push(sheet); }
+    seen.set(key, ref);
   }
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -119,26 +200,80 @@ export const DEFINED_NAMES = '(names)';
 /** Unzip an .xlsx/.xlsm and scan its sheet formulas and defined names. `null` = not a workbook. */
 export async function scanWorkbook(buf: Buffer): Promise<WorkbookRef[] | null> {
   if (buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b) { return null; }
-  let zip: JSZip;
-  try { zip = await JSZip.loadAsync(buf); } catch { return null; }
-  const read = async (n: string) => (zip.files[n] ? zip.files[n].async('string') : '');
-  const workbookXml = await read('xl/workbook.xml');
-  const names = sheetNames(workbookXml, await read('xl/_rels/workbook.xml.rels'));
-  const formulas: FormulaAt[] = [];
-  for (const m of workbookXml.matchAll(/<definedName[^>]*>([^<]*)<\/definedName>/g)) {
-    formulas.push({ sheet: DEFINED_NAMES, formula: decodeXml(m[1]) });
+  // Synchronous from here on: the overview runs six scans in parallel, and a
+  // scan that never yields holds one workbook's unpacked parts at a time.
+  let zip: Map<string, () => Buffer> | null;
+  try { zip = zipEntries(buf); } catch { return null; }
+  if (!zip) { return null; }
+  const files = zip;
+  const read = (n: string) => files.get(n)?.().toString('utf8') ?? '';
+  const workbookXml = read('xl/workbook.xml');
+  const names = sheetNames(workbookXml, read('xl/_rels/workbook.xml.rels'));
+  const args = new Set<string>();
+  // Defined names: sheet-local (`localSheetId` = tab index) before global.
+  const tabs = [...names.values()];
+  const definedName = new Map<string, string>();
+  for (const m of workbookXml.matchAll(/<definedName\b([^>]*)>([^<]*)<\/definedName>/g)) {
+    const text = decodeXml(m[2]);
+    collectArgs(text, DEFINED_NAMES, args);
+    const name = /\bname="([^"]*)"/.exec(m[1])?.[1];
+    const local = /\blocalSheetId="(\d+)"/.exec(m[1])?.[1];
+    if (name) { definedName.set(`${local !== undefined ? tabs[Number(local)] ?? '' : ''}|${decodeXml(name).toUpperCase()}`, text); }
   }
+  const strings = sharedStrings(read('xl/sharedStrings.xml'));
+  // Text cells only, taken while the sheet's XML is at hand: the XML itself is
+  // dropped after each sheet.
+  const cellsBySheet = new Map<string, Map<string, string>>();
   // Tab order first (the map keeps workbook.xml order), then any sheet part
   // the workbook does not list.
-  const parts = [...names.keys(), ...Object.keys(zip.files).filter(n => !names.has(n))];
+  const parts = [...names.keys(), ...[...files.keys()].filter(n => !names.has(n))];
   for (const part of parts) {
     if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(part)) { continue; }
     const sheet = names.get(part) ?? part.replace(/^.*\//, '');
-    for (const m of (await read(part)).matchAll(/<f(?:\s[^>]*)?>([^<]*)<\/f>/g)) {
-      formulas.push({ sheet, formula: decodeXml(m[1]) });
+    const xml = read(part);
+    cellsBySheet.set(sheet, stringCells(xml, strings));
+    // shortcut: a shared formula's text sits on its first cell only, so a
+    // relative object reference is read for that cell; fine while the object
+    // cell is absolute ($B$1), as in every workbook measured.
+    for (const m of xml.matchAll(/<f(?:\s[^>]*)?>([^<]*)<\/f>/g)) {
+      collectArgs(decodeXml(m[1]), sheet, args);
     }
   }
-  return scanFormulas(formulas);
+  const cell = (sheet: string, ref: string): string | undefined => cellsBySheet.get(sheet)?.get(ref);
+  const visiting = new Set<string>();
+  const resolve: Resolve = (sheet, token) => {
+    const ref = /^(?:'((?:[^']|'')+)'!|([^'!]+)!)?\$?([A-Z]{1,3})\$?(\d+)$/i.exec(token);
+    if (ref) { return cell(ref[1]?.replace(/''/g, "'") ?? ref[2] ?? sheet, `${ref[3].toUpperCase()}${ref[4]}`); }
+    const key = token.toUpperCase();
+    const text = definedName.get(`${sheet}|${key}`) ?? definedName.get(`|${key}`);
+    if (text === undefined || visiting.has(key)) { return undefined; } // a name defined through itself
+    visiting.add(key);
+    // A name's own references carry their sheet, so the sheet passed on is moot.
+    try { return evalArg(text, sheet, resolve); } finally { visiting.delete(key); }
+  };
+  return refsFromArgs(args, resolve);
+}
+
+/** `xl/sharedStrings.xml` → string by index; rich text runs joined, phonetic runs dropped. */
+function sharedStrings(xml: string): string[] {
+  return Array.from(xml.matchAll(/<si>([\s\S]*?)<\/si>/g), m =>
+    decodeXml([...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(t => t[1]).join('')));
+}
+
+/** Cached TEXT values of a sheet's cells by reference (`B1`); numbers and errors are no object names. */
+function stringCells(xml: string, strings: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  // `(?<!\/)` skips an empty `<c …/>`, which would otherwise swallow the next cell.
+  for (const m of xml.matchAll(/<c\b([^>]*)(?<!\/)>([\s\S]*?)<\/c>/g)) {
+    const type = /\bt="([^"]*)"/.exec(m[1])?.[1];
+    if (type !== 's' && type !== 'str' && type !== 'inlineStr') { continue; }
+    const ref = /\br="([A-Z]+\d+)"/.exec(m[1])?.[1];
+    if (!ref) { continue; }
+    const v = type === 'inlineStr' ? /<t(?:\s[^>]*)?>([^<]*)<\/t>/.exec(m[2])?.[1] : /<v>([^<]*)<\/v>/.exec(m[2])?.[1];
+    if (v === undefined) { continue; }
+    out.set(ref, type === 's' ? strings[Number(v)] ?? '' : decodeXml(v));
+  }
+  return out;
 }
 
 /**
@@ -151,6 +286,17 @@ export function missingRefs(refs: WorkbookRef[], serverName: string, cubes: Set<
   return refs.filter(r =>
     (!r.server || normalizeElementName(r.server) === own)
     && !(r.kind === 'cube' ? cubes : dims).has(normalizeElementName(r.name)));
+}
+
+/** Other servers the references name, distinct, in first-seen spelling. */
+export function foreignServers(refs: WorkbookRef[], serverName: string): string[] {
+  const own = normalizeElementName(serverName);
+  const out = new Map<string, string>();
+  for (const r of refs) {
+    const key = normalizeElementName(r.server);
+    if (r.server && key !== own && !out.has(key)) { out.set(key, r.server); }
+  }
+  return [...out.values()].sort((a, b) => a.localeCompare(b));
 }
 
 /** Badge text: the name, prefixed with a foreign server so it does not pass as ours. */
@@ -191,7 +337,7 @@ function targetLabel(e: AppTreeEntry): string {
 }
 
 /**
- * Base rows. Lazy cells (`cubes`, `dimensions`, `missing`) start `null` for
+ * Base rows. Lazy cells (`cubes`, `dimensions`, `missing`, `servers`) start `null` for
  * workbooks; for every other entry they are final right away (`noValue`).
  */
 export function buildAppRows(entries: AppTreeEntry[], t: (s: string) => string, noValue: string, formatBytes: (n: number) => string): OverviewRow[] {
@@ -213,6 +359,7 @@ export function buildAppRows(entries: AppTreeEntry[], t: (s: string) => string, 
         cubes: wb ? null : noValue,
         dimensions: wb ? null : noValue,
         missing: e.broken ? [t('target missing')] : (wb ? null : []),
+        servers: wb ? null : [],
       },
     };
     if (e.size !== undefined) { (row.sortValues ??= {}).size = e.size; }

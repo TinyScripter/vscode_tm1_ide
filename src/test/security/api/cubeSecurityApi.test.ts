@@ -60,7 +60,7 @@ describe('cubeSecurityApi.fetchAllCubePerms', () => {
 describe('cubeSecurityApi.updateCubePerms', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset());
 
-  it('batch: 2 changes → 2 POSTs, alle ok', async () => {
+  it('batch: 2 changes → one array POST, alle ok', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ statusCode: 204, body: '' });
     const result = await updateCubePerms(cfg, 'SalesCube', [
       { group: 'Sales', level: 'WRITE' },
@@ -68,12 +68,12 @@ describe('cubeSecurityApi.updateCubePerms', () => {
     ]);
     expect(result.ok).toHaveLength(2);
     expect(result.errors).toHaveLength(0);
-    expect(vi.mocked(apiRequest).mock.calls).toHaveLength(2);
-
     const call0 = vi.mocked(apiRequest).mock.calls[0];
     expect(call0[0]).toBe('POST');
     expect(call0[1]).toBe("Cubes('%7DCubeSecurity')/tm1.Update");
-    const body0 = JSON.parse(call0[2] as string);
+    // Accepted as one array POST; its first cell is the first change.
+    expect(vi.mocked(apiRequest).mock.calls).toHaveLength(1);
+    const body0 = JSON.parse(call0[2] as string)[0];
     // `Tuple` as a plain string array is rejected by TM1 with HTTP 400
     // ("Expecting either type Object or EntityBind but was String") — every
     // coordinate must be a resource path. Live-verified on 11.8, 2026-07-26.
@@ -90,6 +90,7 @@ describe('cubeSecurityApi.updateCubePerms', () => {
 
   it('partial fail: 1 ok + 1 error', async () => {
     vi.mocked(apiRequest)
+      .mockResolvedValueOnce({ statusCode: 400, body: '' }) // batch rejected: cell by cell
       .mockResolvedValueOnce({ statusCode: 204, body: '' })
       .mockResolvedValueOnce({ statusCode: 500, body: '{"error":{"message":"boom"}}' });
     const result = await updateCubePerms(cfg, 'SalesCube', [
@@ -100,6 +101,18 @@ describe('cubeSecurityApi.updateCubePerms', () => {
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].group).toBe('Finance');
     expect(result.errors[0].reason).toMatch(/500|boom/);
+  });
+
+  it('lost answer on the array: both reported, nothing written again', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('timeout'));
+    const result = await updateCubePerms(cfg, 'SalesCube', [
+      { group: 'Sales', level: 'WRITE' },
+      { group: 'Finance', level: 'READ' },
+    ]);
+    expect(vi.mocked(apiRequest).mock.calls).toHaveLength(1);
+    expect(result.ok).toHaveLength(0);
+    expect(result.errors.map(e => e.group)).toEqual(['Sales', 'Finance']);
+    expect(result.errors[0].reason).toMatch(/timeout/);
   });
 
   it('empty changes → no calls', async () => {

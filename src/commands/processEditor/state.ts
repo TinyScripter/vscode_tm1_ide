@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { ProcessParameter, ProcessVariable, Tm1Config } from '../../tm1Rest/transport/types';
 import { identityTag } from '../../tm1Rest/transport/session';
+import { getServerNameByConfig } from '../../serverState/state';
 import { setExtensionContext } from '../../utils/extensionContext';
 import { Tm1DebugClient } from '../../debug/tm1DebugClient';
 import type { ProcessDraft } from './draftStore';
@@ -137,6 +138,25 @@ export interface PanelSession {
   lastDebugState?: HostToWebview;
   /** Reveal target queued by openProcess, flushed to the webview after hydration. */
   pendingReveal?: { section: string; line: number };
+  /**
+   * The server version this editor builds on: what it loaded, or last saved
+   * or merged. Its ETag goes with every save, so a colleague's save in
+   * between answers 412 instead of being overwritten; its content is the
+   * base of the three-way merge. Undefined for panels fed from a file.
+   */
+  server?: ServerVersion;
+  /** True from the PATCH until `server` holds its result (and the compile revert): the ETag moves under our own hand then. */
+  saving?: boolean;
+  /** ETag of a foreign change already announced on tab focus: say it once. */
+  announcedEtag?: string;
+  /** The server version the conflict dialog showed; a save naming its ETag builds on it. */
+  pendingServer?: ServerVersion;
+}
+
+export interface ServerVersion {
+  etag: string;
+  code: ProcessCodeData;
+  dataSource: unknown;
 }
 
 /** Open panels by `serverKey|processName`. */
@@ -268,10 +288,14 @@ export function setSessionBpRule(
   }
 }
 
-/** Short display label for a server (profile name; hostname:port fallback), or undefined for the default server. */
-export function serverLabel(serverKey: string): string | undefined {
+/**
+ * Short display label for a server (profile name; hostname:port fallback), or
+ * undefined for the default server. With the config, the name is the profile
+ * that config logs in as — two profiles on one URL (E2E w-nonadmin F1).
+ */
+export function serverLabel(serverKey: string, config?: Tm1Config): string | undefined {
   if (serverKey === '__default__') { return undefined; }
-  const name = _getServerName(serverKey);
+  const name = (config && getServerNameByConfig(config)) || _getServerName(serverKey);
   if (name) { return name; }
   try {
     const u = new URL(serverKey);

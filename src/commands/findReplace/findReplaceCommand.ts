@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl, serverIdForCommand } from '../serverManager';
+import { getServerConfig, getServerNameByConfig, serverIdForCommand } from '../serverManager';
 import { FindReplacePanel } from '../../webviews/findReplaceWebview';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 
@@ -15,7 +15,7 @@ export function registerFindReplaceCommand(context: vscode.ExtensionContext): vo
         vscode.window.showErrorMessage(vscode.l10n.t('No server selected'));
         return;
       }
-      const displayName = getServerNameByUrl(cfg.serverUrl) ?? serverId;
+      const displayName = getServerNameByConfig(cfg) ?? serverId;
       FindReplacePanel.open(cfg, serverId, displayName);
     }),
   );

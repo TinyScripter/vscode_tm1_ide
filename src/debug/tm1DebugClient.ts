@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import { apiRequest, assertOk } from '../tm1Rest/client';
 import type { Tm1Config } from '../tm1Rest/transport/types';
-import { listThreads, cancelThread, type Tm1Thread } from '../tm1Rest/threadApi';
+import { listThreads, cancelThread, cancelJob, findDebugJobId, type Tm1Thread } from '../tm1Rest/threadApi';
 import { parseODataValueBody, parseJsonSafe } from '../tm1Rest/parseRest';
 import { encodeODataKey } from '../utils/odataKey';
 import { errMsg } from '../utils/errMsg';
 import { outputChannel } from '../utils/outputChannel';
 import { isOk } from '../tm1Rest/httpError';
 import { fetchErrorLog } from '../tm1Rest/executionApi';
+import { readNumberSetting } from '../utils/numberSetting';
 
 export interface DebuggerState {
   id: string;
@@ -277,7 +278,14 @@ export class Tm1DebugClient {
   async continue(id: string): Promise<void> { await this.action(id, 'tm1.Continue'); }
 
   async stop(id: string, processName?: string): Promise<void> {
-    if (processName) {
+    if (processName && this.cfg.version === 'v12') {
+      // v12 keeps the session as a Job; left Waiting, it blocked deleting the process (E2E w-v12-F5).
+      const job = await findDebugJobId(this.cfg, processName);
+      const log = Tm1DebugClient.getOutputChannel();
+      // A Job left Waiting blocks deleting the process; say so instead of failing silently.
+      if (!job) { log.appendLine(`[stop] no ProcessDebug job of ${processName} found to cancel`); }
+      else { await cancelJob(this.cfg, job).catch((e: unknown) => log.appendLine(`[stop] cancelling job ${job} failed: ${errMsg(e)}`)); }
+    } else if (processName) {
       // Cancel THIS context's thread only. Matching by process name hit every
       // run of it on the server: a second debug session, a colleague's run. The
       // context names its thread (`/Thread`, live 11.8 2026-11-03); the
@@ -287,8 +295,8 @@ export class Tm1DebugClient {
       if (typeof own === 'number') {
         await cancelThread(this.cfg, own).catch(() => {});
       } else {
-        // shortcut: no `/Thread` (v12 unmeasured) — cancel only an unambiguous
-        // single debug thread of this process, never a regular run; measure v12 to drop this.
+        // shortcut: context without `/Thread` (v12 goes through its Job above) — cancel only
+        // an unambiguous single debug thread of this process, never a regular run.
         const threads = await listThreads(this.cfg).catch(() => [] as Tm1Thread[]);
         // TM1 reports the canonical spelling, the caller passes whatever the panel
         // key carries — match case-insensitively or the thread is never cancelled.
@@ -316,7 +324,7 @@ export class Tm1DebugClient {
    * and retried until the deadline, then surfaced via `pollError`.
    */
   async pollUntilPaused(id: string, processName?: string, maxMs?: number): Promise<PollResult> {
-    const timeout = maxMs ?? vscode.workspace.getConfiguration('tm1').get<number>('debugPollTimeoutMs') ?? 30000;
+    const timeout = maxMs ?? readNumberSetting('tm1.debugPollTimeoutMs');
     const deadline = Date.now() + timeout;
     let lastError: string | undefined;
     while (Date.now() < deadline) {

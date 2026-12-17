@@ -124,8 +124,8 @@
       "viewtitledimensionset",
       {
         "name": "ViewTitleDimensionSet",
-        "minParams": 4,
-        "maxParams": 4,
+        "minParams": 3,
+        "maxParams": 3,
         "params": [
           {
             "name": "CubeName",
@@ -138,10 +138,6 @@
           {
             "name": "DimensionName",
             "type": "string"
-          },
-          {
-            "name": "Position",
-            "type": "numeric"
           }
         ],
         "returnType": "void"
@@ -167,8 +163,8 @@
             "type": "string"
           },
           {
-            "name": "ElementName",
-            "type": "string"
+            "name": "Index",
+            "type": "numeric"
           }
         ],
         "returnType": "void"

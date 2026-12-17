@@ -210,6 +210,13 @@ function openPanel(ctx: vscode.ExtensionContext, spec: PanelSpec): void {
           post(panel, { type: 'saveResult', ok: false, message: vscode.l10n.t('The entry type cannot be changed.') });
           return;
         }
+        // Two profiles with one name (any case) cannot be told apart in the tree (E2E w-input-F12).
+        const name = String(msg.data.name ?? '').trim().toLowerCase();
+        const clash = getAllServers(ctx).find((x) => x.id !== spec.existingId && x.name.trim().toLowerCase() === name);
+        if (clash) {
+          post(panel, { type: 'saveResult', ok: false, message: vscode.l10n.t('A server named "{0}" already exists.', clash.name) });
+          return;
+        }
         // Insecure transport (plain HTTP and/or certificate verification off)
         // needs an explicit modal OK before anything is persisted — one modal
         // covers both cases (see classifyInsecureSave).

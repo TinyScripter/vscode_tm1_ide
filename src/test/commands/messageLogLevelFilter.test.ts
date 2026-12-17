@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 
 const calls: string[] = [];
-let responses: { statusCode: number; body: string }[] = [];
+let responses: Array<{ statusCode: number; body: string } | Error> = [];
 
 vi.mock('../../tm1Client', () => ({
   apiRequest: vi.fn(async (_m: string, path: string) => {
     calls.push(path);
-    return responses.shift() ?? { statusCode: 200, body: '{"value":[]}' };
+    const next = responses.shift() ?? { statusCode: 200, body: '{"value":[]}' };
+    if (next instanceof Error) { throw next; }
+    return next;
   }),
   assertOk: (res: { statusCode: number; body: string }) => {
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -96,5 +98,66 @@ describe('fetchMessageLogEntries — server-side level filter', () => {
       fetchMessageLogEntries(100, CFG, { levelFilter: "(Level eq ibm.tm1.api.v1.LogLevel'Error')" }),
     ).rejects.toThrow(/500/);
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('fetchMessageLogEntries — poll over the delta link', () => {
+  const row = (m: string) => `{"Level":"Info","TimeStamp":"2026-12-05T20:00:00.000Z","Message":"${m}"}`;
+  const full = `{"@odata.deltaLink":"MessageLogEntries/!delta('t1')","value":[${row('b2')},${row('b1')}]}`;
+
+  it('reads only the new rows on the second call and puts them on top, newest first', async () => {
+    const tail = {};
+    // TM1 puts the query's $filter into the link itself (11.8, 2026-12-07); a
+    // second `?$filter=` on top of it is HTTP 400, so the link goes out verbatim.
+    const link = "MessageLogEntries/!delta('t1')?$filter=(Level%20eq%20ibm.tm1.api.v1.LogLevel%27Info%27)";
+    responses = [{ statusCode: 200, body: `{"@odata.deltaLink":"${link}","value":[${row('b2')},${row('b1')}]}` },
+      { statusCode: 200, body: `{"value":[${row('n1')},${row('n2')}]}` }];
+    await fetchMessageLogEntries(3, CFG, { levelFilter: "(Level eq ibm.tm1.api.v1.LogLevel'Info')" }, tail);
+    const second = await fetchMessageLogEntries(3, CFG, { levelFilter: "(Level eq ibm.tm1.api.v1.LogLevel'Info')" }, tail);
+
+    expect(calls[0]).toContain('$orderby=');
+    expect(calls[1]).toBe(link);
+    expect(second.map((e) => e.Message)).toEqual(['n2', 'n1', 'b2']);
+  });
+
+  it('asks the full query again once the link is five minutes old', async () => {
+    const tail = {};
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      responses = [{ statusCode: 200, body: full }, { statusCode: 200, body: full }];
+      await fetchMessageLogEntries(3, CFG, {}, tail);
+      clock.mockReturnValue(1_000_000 + 5 * 60_000);
+      await fetchMessageLogEntries(3, CFG, {}, tail);
+      expect(calls[1]).toContain('$orderby=');
+    } finally { clock.mockRestore(); }
+  });
+
+  it('does not use a bare link under a filter, it would add unfiltered rows', async () => {
+    const tail = {};
+    responses = [{ statusCode: 200, body: full }, { statusCode: 200, body: full }];
+    await fetchMessageLogEntries(3, CFG, { levelFilter: "(Level eq ibm.tm1.api.v1.LogLevel'Info')" }, tail);
+    await fetchMessageLogEntries(3, CFG, { levelFilter: "(Level eq ibm.tm1.api.v1.LogLevel'Info')" }, tail);
+    expect(calls[1]).toContain('$orderby=');
+  });
+
+  it('starts over with the full query when the delta request fails', async () => {
+    const tail = {};
+    responses = [{ statusCode: 200, body: full }, new Error('timeout'), { statusCode: 200, body: full }];
+    await fetchMessageLogEntries(3, CFG, {}, tail);
+    const second = await fetchMessageLogEntries(3, CFG, {}, tail);
+    expect(calls[1]).toContain('!delta');
+    expect(calls[2]).toContain('$orderby=');
+    expect(second.map((e) => e.Message)).toEqual(['b2', 'b1']);
+  });
+
+  it('asks the full query again when the depth changes or the link is refused', async () => {
+    const tail = {};
+    responses = [{ statusCode: 200, body: full }, { statusCode: 200, body: full },
+      { statusCode: 400, body: '{}' }, { statusCode: 200, body: full }];
+    await fetchMessageLogEntries(3, CFG, {}, tail);
+    await fetchMessageLogEntries(5, CFG, {}, tail);
+    expect(calls[1]).toContain('$top=5');
+    await fetchMessageLogEntries(5, CFG, {}, tail);
+    expect(calls.slice(2).map((c) => c.includes('!delta'))).toEqual([true, false]);
   });
 });

@@ -78,7 +78,7 @@ export const RULES_LINT_DEFAULTS: Record<RulesLintRuleId, RuleDefault> = {
   'multiple-feeders':        { enabled: true,  severity: 'error' },
   'no-feeders-section':      { enabled: true,  severity: 'warning' },
   'parse-error':             { enabled: true,  severity: 'error' },
-  'rule-after-feeders':      { enabled: true,  severity: 'warning' },
+  'rule-after-feeders':      { enabled: true,  severity: 'error' },
   'unclosed-bracket':        { enabled: true,  severity: 'error' },
   'unqualified-cell-ref':    { enabled: false, severity: 'hint' },
 };

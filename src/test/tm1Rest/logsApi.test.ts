@@ -93,4 +93,29 @@ describe('logsApi.fetchProcessMessageLog', () => {
     await fetchProcessMessageLog('proc', new Date(0), 17, fakeConfig(fake.url));
     expect(observedUrl).toContain('$top=17');
   });
+
+  it('reads the next run through the delta link instead of the sorted query, and re-anchors when the link is refused', async () => {
+    const urls: string[] = [];
+    let refuse = false;
+    fake = await startFakeTm1((req, res) => {
+      const url = decodeURIComponent(req.url ?? '');
+      urls.push(url);
+      if (url.includes('!delta')) {
+        if (refuse) { res.statusCode = 404; res.end(); return; }
+        // Oldest first, like TM1's delta answer.
+        jsonResponse(res, 200, { value: [entry('2026-12-06T10:00:01Z', 'Info', 'Process "P" a'), entry('2026-12-06T10:00:02Z', 'Info', 'Process "P" b')] });
+        return;
+      }
+      expect(req.headers.prefer).toBe('odata.track-changes');
+      jsonResponse(res, 200, { value: [entry('2026-12-06T09:00:00Z', 'Info', 'Process "P" base')], '@odata.deltaLink': "MessageLogEntries/!delta('x')" });
+    });
+    const cfg = fakeConfig(fake.url);
+    expect((await fetchProcessMessageLog('P', new Date(0), 200, cfg)).map(e => e.message)).toEqual(['Process "P" base']);
+    // The rows of the full query stay below the fresh ones, as the full query would return them now.
+    const second = await fetchProcessMessageLog('P', new Date(0), 200, cfg);
+    expect(second.map(e => e.message)).toEqual(['Process "P" base', 'Process "P" a', 'Process "P" b']);
+    refuse = true;
+    await fetchProcessMessageLog('P', new Date(0), 200, cfg);
+    expect(urls.map(u => (u.includes('!delta') ? 'delta' : 'full'))).toEqual(['full', 'delta', 'delta', 'full']);
+  });
 });

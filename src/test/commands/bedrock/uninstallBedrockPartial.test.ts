@@ -6,17 +6,17 @@ import * as vscode from 'vscode';
  * uninstalled — "Bedrock uninstalled (0/180)" with every process still there.
  */
 
-const deleteProcess = vi.fn();
+const deleteProcesses = vi.fn();
 const setBedrockInstalled = vi.fn();
 vi.mock('../../../serverState/state', () => ({ getServerConfig: () => ({ serverUrl: 'http://x' }) }));
 vi.mock('../../../providers/fetchNames', () => ({ fetchNamesOrThrow: async () => ['}bedrock.a', '}bedrock.b', 'Other'] }));
-vi.mock('../../../tm1Rest/processApi', () => ({ deleteProcess: (...a: unknown[]) => deleteProcess(...a) }));
+vi.mock('../../../tm1Rest/processApi', () => ({ deleteProcesses: (...a: unknown[]) => deleteProcesses(...a) }));
 vi.mock('../../../bedrock/bedrockStateCache', () => ({ setBedrockInstalled: (...a: unknown[]) => setBedrockInstalled(...a) }));
 
 import { uninstallBedrock } from '../../../commands/bedrock/uninstallBedrock';
 
 beforeEach(() => {
-  deleteProcess.mockReset();
+  deleteProcesses.mockReset();
   setBedrockInstalled.mockReset();
   (vscode.window.showWarningMessage as any).mockReset();
   (vscode.window.showInformationMessage as any).mockReset();
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 describe('uninstallBedrock', () => {
   it('keeps the installed flag and names the reason when a delete fails', async () => {
-    deleteProcess.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('in use by chore'));
+    deleteProcesses.mockResolvedValue([undefined, new Error('in use by chore')]);
 
     await uninstallBedrock({ meta: { serverId: 's1' } });
 
@@ -37,7 +37,7 @@ describe('uninstallBedrock', () => {
   });
 
   it('flags Bedrock as uninstalled when every delete succeeds', async () => {
-    deleteProcess.mockResolvedValue(undefined);
+    deleteProcesses.mockResolvedValue([undefined, undefined]);
 
     await uninstallBedrock({ meta: { serverId: 's1' } });
 

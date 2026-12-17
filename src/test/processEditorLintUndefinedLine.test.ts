@@ -23,4 +23,13 @@ describe('lintAllSections — undefined-variable line anchoring', () => {
     expect(undef).toBeTruthy();
     expect(undef?.line).toBe(3);
   });
+
+  it('names the variable in its source spelling from the read line', () => {
+    const posted: Array<{ type: string; section?: string; diagnostics?: Array<{ ruleId: string; line: number; message: string }> }> = [];
+    const panel = { webview: { postMessage: (m: typeof posted[number]) => { posted.push(m); return Promise.resolve(true); } } };
+    lintAllSections(panel, { prolog: "# VMIXEDCASE in a comment\nz = vMixedCase;", metadata: '', data: '', epilog: '' }, { value: 1 }, {} as Tm1Config);
+    const undef = posted.find(m => m.section === 'Prolog')?.diagnostics?.find(d => d.ruleId === 'undefined-variable');
+    expect(undef?.line).toBe(2);
+    expect(undef?.message).toContain('"vMixedCase"');
+  });
 });

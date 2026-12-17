@@ -100,7 +100,7 @@ function _lintMessageKeyAnchor(): void {
   vscode.l10n.t('DB() is invalid on the left side of a feeder. The source cell reference must be [...], DB() only on the right side.');
   vscode.l10n.t('Rule line (C:/N:/S:) after FEEDERS; — rules belong before the FEEDERS block.');
   vscode.l10n.t('Statement does not end with a semicolon.');
-  vscode.l10n.t('No FEEDERS; block found. Without feeders no rules are calculated.');
+  vscode.l10n.t('No FEEDERS; block found. With SKIPCHECK; consolidations skip every unfed rule value.');
   vscode.l10n.t('Multiple FEEDERS; markers found. Only the first one is recognized by TM1.');
   vscode.l10n.t('Unclosed square bracket `[`.');
   vscode.l10n.t('Missing comma between feeder targets.');
@@ -109,7 +109,7 @@ function _lintMessageKeyAnchor(): void {
   vscode.l10n.t('DB() needs at least 2 arguments (cube name + 1 dimension).');
   vscode.l10n.t('First DB() argument is a function call instead of a string literal — possibly intentional (e.g. to conditionally disable a feeder).');
   vscode.l10n.t('First DB() argument must be a string literal (cube name in single quotes).');
-  vscode.l10n.t(`'{0}' does not match the format 'Dimension':'Element', 'Dimension':'Hierarchy':'Element' or 'Dimension':{'E1','E2'}.`);
+  vscode.l10n.t(`{0} does not match the format 'Dimension':'Element', 'Dimension':'Hierarchy':'Element' or 'Dimension':{'E1','E2'}.`);
   vscode.l10n.t(`Cell reference does not match the format ['Dimension':'Element'], ['Dimension':'Hierarchy':'Element'] or ['Dimension':{'E1','E2'}].`);
   // rulesLinter server-side (lintServer.ts)
   vscode.l10n.t(`Cube '{0}' was not found on the server.`);

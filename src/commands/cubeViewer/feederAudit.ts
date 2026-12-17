@@ -3,13 +3,13 @@ import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { buildTransientProcessBody } from '../../tm1Rest/transientProcess';
 import { runInlinePreview } from '../processEditor/previewExec';
 import { fetchCubeRules } from '../../tm1Rest/cubeApi';
-import { errMsg } from '../../utils/errMsg';
+import { errMsg, isPermissionError, rawErrMsg } from '../../utils/errMsg';
 import { encodeODataKey } from '../../utils/odataKey';
 import { logBestEffort } from '../../providers/bestEffortLog';
 import { FeederAuditPanel, type AuditResult, type AuditHit } from '../../webviews/feederAuditWebview';
 import { RuleEditorManager } from '../rule/ruleEditor';
 import { loadModelKnowledge } from './feederModellwissen';
-import { getServerNameByUrl } from '../../serverState/state';
+import { getServerNameByConfig } from '../../serverState/state';
 import {
   buildClearCacheProlog, buildOverfeedingProlog, fileNameForRun, OVERFED_RANGE_END,
   parseOverfedCells,
@@ -18,7 +18,7 @@ import {
   parseFeederStatements, matchesFor, type FeederStatement, type MatchReason,
 } from '../../debugUtility/feederTargetMatch';
 
-/** Name of the runs in the TM1 message log (nothing is persisted). */
+/** Name prefix of the runs in the TM1 message log (nothing is persisted). */
 const RUN_NAME = '}tm1ide_feederaudit';
 
 let _seq = 0;
@@ -77,7 +77,7 @@ export async function runOverfeedingScan(
     onOpenRule: (line) => _openRule(cube, line, config),
     onRerun: (v, b, clear) =>
       runOverfeedingScan(cube, dimensions, config, serverId, v, b, clear, true),
-  }, getServerNameByUrl(config.serverUrl) ?? serverId);
+  }, getServerNameByConfig(config) ?? serverId);
   // A new run means new rule text: the old state must not stick around, or
   // an expanded row would show feeders from two days ago.
   _stateByKey.delete(key);
@@ -92,18 +92,17 @@ export async function runOverfeedingScan(
   };
   try {
     const fileName = fileNameForRun(Date.now(), _seq++);
-    const body = JSON.stringify(buildTransientProcessBody({
-      name: RUN_NAME,
+    const run = await runInlinePreview(config, (name) => JSON.stringify(buildTransientProcessBody({
+      name,
       // If it is cleared, then in the SAME process: nothing else may re-warm
       // the cache in between. Two separate calls would leave exactly that
       // kind of gap.
       prolog: clearCache
         ? `${buildClearCacheProlog(cube)}\r\n${buildOverfeedingProlog(cube, fileName, v, b)}`
         : buildOverfeedingProlog(cube, fileName, v, b),
-    }));
-    const run = await runInlinePreview(config, body, {
+    })), {
       logPath: `ErrorLogFiles('${encodeODataKey(fileName)}')`,
-      processName: RUN_NAME,
+      runNamePrefix: RUN_NAME,
       label: 'feederAudit',
       describeContents: vscode.l10n.t('the feeder audit result'),
     });
@@ -130,12 +129,11 @@ export async function runOverfeedingScan(
  * tells nobody that.
  */
 function _errorText(err: unknown): string {
-  const raw = errMsg(err);
-  if (/ObjectSecurityNoAdminRights/i.test(raw)) {
+  if (isPermissionError(err)) {
     return vscode.l10n.t(
-      'The feeder audit requires an administrator account on this TM1 server — the scan runs as an unbound process, which TM1 only allows for administrators. The server said: {0}', raw);
+      'The feeder audit requires an administrator account on this TM1 server — the scan runs as an unbound process, which TM1 only allows for administrators. The server said: {0}', rawErrMsg(err));
   }
-  return raw;
+  return errMsg(err);
 }
 
 /**

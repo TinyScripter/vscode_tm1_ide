@@ -83,9 +83,25 @@ describe('fetchDimElements', () => {
     );
     const r = await fetchDimElements(cfg, 'DimA');
     expect(r).toEqual([
-      { name: 'Root', level: 1, children: ['A', 'B'] },
+      // No Edges answer in this test: the weights fall back to 1.
+      { name: 'Root', level: 1, children: ['A', 'B'], weights: [1, 1] },
       { name: 'A', level: 0 },
     ]);
+  });
+
+  it('adds the edge weights of a consolidated dimension (ELWEIGHT reads them)', async () => {
+    mockApi
+      .mockResolvedValueOnce(ok({ value: [
+        { Name: 'Tot', Level: 1, Components: [{ Name: 'M1' }, { Name: 'M2' }] },
+        { Name: 'M1', Level: 0 }, { Name: 'M2', Level: 0 },
+      ] }))
+      .mockResolvedValueOnce(ok({ value: [
+        { ParentName: 'Tot', ComponentName: 'M1', Weight: 1 },
+        { ParentName: 'Tot', ComponentName: 'M2', Weight: 2 },
+      ] }));
+    const r = await fetchDimElements(cfg, 'D');
+    expect(r[0]).toEqual({ name: 'Tot', level: 1, children: ['M1', 'M2'], weights: [1, 2] });
+    expect(mockApi.mock.calls[1][1]).toBe("Dimensions('D')/Hierarchies('D')/Edges?$select=ParentName,ComponentName,Weight");
   });
 
   it('coerces non-numeric Level to 0', async () => {

@@ -62,19 +62,19 @@ describe('updateCells', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it('stops at first non-2xx when multiple edits are supplied', async () => {
-    vi.mocked(apiRequest)
-      .mockResolvedValueOnce({ statusCode: 204, body: '' } as any)
-      .mockResolvedValueOnce({ statusCode: 400, body: '{"error":{"message":"bad"}}' } as any)
-      .mockResolvedValueOnce({ statusCode: 204, body: '' } as any);
+  it('sends multiple edits as ONE array POST (TM1 applies it all-or-nothing)', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ statusCode: 400, body: '{"error":{"message":"bad"}}' } as any);
     const edits = [
       { Dimensions: ['D'], Coordinates: ['A'], Value: 1 },
-      { Dimensions: ['D'], Coordinates: ['B'], Value: 2 },
-      { Dimensions: ['D'], Coordinates: ['C'], Value: 3 },
+      { Dimensions: ['D'], Coordinates: ['B'], Value: 'x' },
     ];
     const res = await updateCells('Cube', edits, undefined as never);
     expect(res.statusCode).toBe(400);
-    expect(vi.mocked(apiRequest)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(apiRequest)).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][2] as string)).toEqual([
+      { Cells: [{ 'Tuple@odata.bind': ["Dimensions('D')/Hierarchies('D')/Elements('A')"] }], Value: 1 },
+      { Cells: [{ 'Tuple@odata.bind': ["Dimensions('D')/Hierarchies('D')/Elements('B')"] }], Value: 'x' },
+    ]);
   });
 
   it('doubles apostrophes in cube names before percent-encoding (OData key escaping)', async () => {

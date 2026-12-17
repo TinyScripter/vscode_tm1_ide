@@ -265,14 +265,15 @@ export function initSubModules(): void {
     .map(v => v.Name));
 
   setDsServerBridge({
-    fetchCubes: () => vscode.postMessage({ type: 'fetchCubes' }),
+    fetchCubes: () => vscode.postMessage({ type: 'fetchCubes', fresh: true }),
     fetchViews: (cubeName) => vscode.postMessage({ type: 'fetchViews', cubeName }),
-    fetchDimensions: () => vscode.postMessage({ type: 'fetchDimensions' }),
+    fetchDimensions: () => vscode.postMessage({ type: 'fetchDimensions', fresh: true }),
     fetchSubsets: (dimensionName) => vscode.postMessage({ type: 'fetchSubsets', dimensionName }),
     fetchCubeDimensions: (cubeName) => vscode.postMessage({ type: 'fetchCubeDimensions', cubeName }),
     fetchOdbcDsns: () => vscode.postMessage({ type: 'fetchOdbcDsns' }),
     fetchAsciiPreview: (args) => vscode.postMessage({ type: 'fetchAsciiPreview', ...args }),
-    fetchOdbcPreview: (args) => vscode.postMessage({ type: 'fetchOdbcPreview', ...args }),
+    // The parameters travel along: TM1 expands ?pName? in the query from them.
+    fetchOdbcPreview: (args) => vscode.postMessage({ type: 'fetchOdbcPreview', ...args, parameters: getParameters() }),
     applyVariables: (variables) => {
       renderVariables(variables);
       setVarsTabVisible(true);

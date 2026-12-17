@@ -109,7 +109,7 @@
       {
         "name": "SubsetElementGetIndex",
         "minParams": 3,
-        "maxParams": 3,
+        "maxParams": 4,
         "params": [
           {
             "name": "DimensionName",
@@ -122,6 +122,10 @@
           {
             "name": "ElementName",
             "type": "string"
+          },
+          {
+            "name": "StartIndex",
+            "type": "numeric"
           }
         ],
         "returnType": "numeric"
@@ -200,7 +204,7 @@
       "subsetmdxset",
       {
         "name": "SubsetMDXSet",
-        "minParams": 3,
+        "minParams": 2,
         "maxParams": 3,
         "params": [
           {

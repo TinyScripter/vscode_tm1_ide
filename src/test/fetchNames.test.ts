@@ -144,4 +144,31 @@ describe('fetchNames cache', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(hits).toBe(5);
   });
+
+  it('parallel callers share one running request', async () => {
+    let hits = 0;
+    fake = await startFakeTm1((_req, res) => {
+      hits++;
+      setTimeout(() => jsonResponse(res, 200, { value: [{ Name: 'A' }] }), 20);
+    });
+    const cfg = fakeConfig(fake.url);
+    const [a, b] = await Promise.all([fetchNames('Cubes', cfg), fetchNames('Cubes', cfg)]);
+    expect(a).toEqual(['A']);
+    expect(b).toEqual(['A']);
+    expect(hits).toBe(1);
+  });
+
+  it('an invalidation while the request runs keeps its result out of the cache', async () => {
+    let hits = 0;
+    fake = await startFakeTm1((_req, res) => {
+      hits++;
+      setTimeout(() => jsonResponse(res, 200, { value: [{ Name: `v${hits}` }] }), 20);
+    });
+    const cfg = fakeConfig(fake.url);
+    const first = fetchNames('Cubes', cfg);
+    invalidateCache('Cubes');
+    expect(await first).toEqual(['v1']);
+    expect(await fetchNames('Cubes', cfg)).toEqual(['v2']);
+    expect(hits).toBe(2);
+  });
 });

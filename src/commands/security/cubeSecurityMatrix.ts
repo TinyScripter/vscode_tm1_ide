@@ -2,7 +2,7 @@
 // Manager + opener for CubeSecurityMatrix webview (all cubes × selected groups).
 
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { getHtml } from './cubeSecurityMatrixWebview';
 import { listGroups } from '../../security/api/groupsApi';
 import { fetchAllCubePerms, updateCubePerms } from '../../security/api/cubeSecurityApi';
@@ -48,7 +48,7 @@ export async function openCubeSecurityMatrix(serverId: string): Promise<void> {
 
   host.open({
     key: serverId,
-    title: `Cube Security: ${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl}`,
+    title: vscode.l10n.t('Cube Security: {0}', getServerNameByConfig(cfg) ?? cfg.serverUrl),
     html: getHtml,
     onMessage: async (msg, panel) => {
       if (msg.type === 'ready') {

@@ -2,6 +2,7 @@ import { markCount } from './viewMarks';
 import { syncViewControls } from './viewControls';
 import { getL10n } from '../_shared/l10n';
 import { vr } from './viewRun';
+import { fmtNumber } from '../../utils/displayFormat';
 
 const L = getL10n();
 
@@ -30,11 +31,11 @@ export function paintMarkCount(): void {
 export function paintCounter(): void {
   // The counter at the top right no longer exists - it said the same as the
   // footer, just worded differently (flameY3T1, 2026-08-22).
-  const loadedText = vr.rows.length.toLocaleString();
+  const loadedText = fmtNumber(vr.rows.length);
   // `total` is `null` (in flight) or `-1` (count failed) -
   // both mean "unknown". Then a `?` stands there, no invented number;
   // `render.ts` writes the same character in the same case.
-  const totalText = vr.total === null || vr.total < 0 ? '?' : vr.total.toLocaleString();
+  const totalText = vr.total === null || vr.total < 0 ? '?' : fmtNumber(vr.total);
   let n = 0, c = 0, st = 0;
   for (const r of vr.rows) {
     if (r.type === 'N') { n++; } else if (r.type === 'C') { c++; } else if (r.type === 'S') { st++; }
@@ -58,7 +59,7 @@ export function paintCounter(): void {
   setStat('stat-visible', loadedText, L.statVisible ?? '');
   setStat('stat-total', totalText, L.statTotal ?? '');
   const inWindowText = L.vwStatInWindow ?? '';
-  setStat('stat-n', n.toLocaleString(), 'N ' + inWindowText);
-  setStat('stat-c', c.toLocaleString(), 'C ' + inWindowText);
-  setStat('stat-s', st.toLocaleString(), 'S ' + inWindowText);
+  setStat('stat-n', fmtNumber(n), 'N ' + inWindowText);
+  setStat('stat-c', fmtNumber(c), 'C ' + inWindowText);
+  setStat('stat-s', fmtNumber(st), 'S ' + inWindowText);
 }

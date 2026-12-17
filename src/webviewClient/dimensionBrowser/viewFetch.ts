@@ -83,7 +83,9 @@ export function fetchRows(append = false): void {
     rowIndex: attrColumns().indexOf(COL_INDEX) >= 0,
     rowWeight: attrColumns().indexOf(COL_WEIGHT) >= 0,
     // Only `TM1SUBSETALL` is re-evaluated in full per window; `.Members` windows are lazy.
-    page: currentView().base.kind === 'set'
+    // A name list (static subset) is stored too: otherwise every window and the
+    // count upload the whole list again (20 000 names: 712 KB each time).
+    page: currentView().base.kind === 'set' || currentView().base.kind === 'explicit'
       ? { setMdx: storedMdx(currentView(), vr.run.dim, vr.run.hier), skip }
       : undefined,
   });

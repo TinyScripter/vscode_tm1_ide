@@ -8,6 +8,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { promises as fs } from 'node:fs';
+import { isContainedIn } from '../../utils/pathContainment';
 
 const FOLDER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _\-.]{0,127}$/;
 
@@ -112,8 +113,18 @@ export async function createFolderCommand(
   const parentRel = parentItem?.node?.kind === 'folder'
     ? (parentItem.node.relativePath ?? '')
     : '';
+  // Deleting refuses paths outside the test root; creating refuses a test root
+  // outside the workspace, or a mistyped setting writes folders anywhere (E2E w-cfg-F3).
+  const root = path.resolve(rootFolder);
+  const inWorkspace = (vscode.workspace.workspaceFolders ?? []).some((f) =>
+    path.relative(f.uri.fsPath, root) === '' || isContainedIn(f.uri.fsPath, root));
+  if (!inWorkspace) {
+    vscode.window.showErrorMessage(vscode.l10n.t(
+      'TM1: tm1.tests.rootFolder ({0}) is outside the workspace — test folders are only created inside it.', rootFolder));
+    return undefined;
+  }
   const parentAbs = parentRel ? path.join(rootFolder, parentRel) : rootFolder;
-  await fs.mkdir(parentAbs, { recursive: true });
+  // Nothing is written before the name is confirmed: a missing parent simply has no siblings yet.
   const siblings = await listSiblings(parentAbs);
 
   const name = await vscode.window.showInputBox({

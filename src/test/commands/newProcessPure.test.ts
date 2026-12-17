@@ -3,6 +3,7 @@ import {
   toApiDataSource,
   toApiParameters,
   toApiVariables,
+  templatePrefill,
 } from '../../commands/processEditor/newProcessPure';
 import { toDatasourceConfig } from '../../commands/datasource/fromForm';
 import { DATASOURCE_DEFAULTS } from '../../commands/datasource/types';
@@ -216,5 +217,32 @@ describe('toApiVariables', () => {
       { name: 'b', type: 2, position: 3 },
     ]);
     expect(result.map(v => v.Position)).toEqual([7, 3]);
+  });
+});
+
+describe('templatePrefill (E2E editor-F4)', () => {
+  const base = {
+    PrologProcedure: '', MetadataProcedure: '', DataProcedure: '', EpilogProcedure: '',
+    Parameters: [{ Name: 'pYear', Type: 'Numeric' as const, Value: 2026, Prompt: 'Year' }],
+    Variables: [{ Name: 'vCol', Type: 'String' as const, Position: 2 }],
+  };
+
+  it('carries parameters, variables and a cube-view data source as read from TM1', () => {
+    const p = templatePrefill({ ...base, DataSource: { Type: 'TM1CubeView', dataSourceNameForServer: 'C', view: 'V' } });
+    expect(p.params).toEqual([{ name: 'pYear', type: '1', defaultValue: '2026', prompt: 'Year' }]);
+    expect(p.variables).toEqual([{ name: 'vCol', type: '2', position: '2', ignored: false }]);
+    expect(p.ds).toEqual({ dsType: 'VIEW', datasourceName: 'C', viewSubsetName: 'V' });
+    expect(p.unknownDsType).toBeUndefined();
+  });
+
+  it('maps the lowercase ASCII wire names', () => {
+    const p = templatePrefill({ ...base, DataSource: { Type: 'ASCII', dataSourceNameForServer: 'f.csv', asciiDelimiterChar: ';', asciiHeaderRecords: 1 } });
+    expect(p.ds).toMatchObject({ dsType: 'CHARACTERDELIMITED', datasourceName: 'f.csv', delimiter: ';', titleRows: '1' });
+  });
+
+  it('leaves an unknown type out and names it', () => {
+    const p = templatePrefill({ ...base, DataSource: { Type: 'SAP' } });
+    expect(p.ds).toBeNull();
+    expect(p.unknownDsType).toBe('SAP');
   });
 });

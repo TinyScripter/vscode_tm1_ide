@@ -14,6 +14,7 @@
  */
 import type { ServerProfile } from '../../serverState/state';
 import type { V12Config } from '../../tm1Rest/transport/types';
+import { instanceKey } from '../../utils/serverUrl';
 
 export const EXCHANGE_FORMAT = 'tm1-servers/1';
 
@@ -43,11 +44,6 @@ export function toExportFile(servers: ServerProfile[], isConnected: (id: string)
   return { format: EXCHANGE_FORMAT, servers: exported };
 }
 
-/** Same server = same URL and, on v12, same instance + database (one gateway URL serves many). */
-function serverKey(s: Pick<ServerProfile, 'serverUrl' | 'v12'>): string {
-  const url = s.serverUrl.trim().replace(/\/+$/, '').toLowerCase();
-  return s.v12 ? `${url}|${s.v12.instance}|${s.v12.database}`.toLowerCase() : url;
-}
 
 export interface ImportResult {
   servers: ServerProfile[];
@@ -80,7 +76,7 @@ export function mergeImport(existing: ServerProfile[], raw: unknown, newId: () =
   if (!file || file.format !== EXCHANGE_FORMAT || !Array.isArray(file.servers)) {
     throw new Error('not a TM1 server export');
   }
-  const known = new Set(existing.map(serverKey));
+  const known = new Set(existing.map(instanceKey));
   const fromFile = new Set<string>();
   const servers = [...existing];
   let added = 0;
@@ -98,7 +94,7 @@ export function mergeImport(existing: ServerProfile[], raw: unknown, newId: () =
     // Against the existing list the URL decides (a renamed profile is still
     // the same server); inside the file two profiles may share a URL, e.g.
     // with different users, so there the name belongs to the key.
-    const key = serverKey(s);
+    const key = instanceKey(s);
     const fileKey = `${key}|${s.name}`;
     if (known.has(key) || fromFile.has(fileKey)) { skipped++; continue; }
     fromFile.add(fileKey);

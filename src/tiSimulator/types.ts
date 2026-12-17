@@ -21,6 +21,9 @@ export type DimElement = {
   /** Direct components (immediate children) for consolidations. Populated
    *  from `$expand=Components` when fixtures are refreshed. */
   children?: string[];
+  /** Edge weights, aligned with `children`. Missing in fixtures captured before
+   *  2026-12-12 — readers then fall back to 1. */
+  weights?: number[];
 };
 
 /** Properties tracked for each subset (Phase D — for *MDXGet / *AliasGet /

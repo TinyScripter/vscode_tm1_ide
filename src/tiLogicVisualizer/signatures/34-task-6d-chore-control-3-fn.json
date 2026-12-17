@@ -5,18 +5,9 @@
       "choreerror",
       {
         "name": "ChoreError",
-        "minParams": 2,
-        "maxParams": 2,
-        "params": [
-          {
-            "name": "Severity",
-            "type": "string"
-          },
-          {
-            "name": "ErrorMessage",
-            "type": "string"
-          }
-        ],
+        "minParams": 0,
+        "maxParams": 0,
+        "params": [],
         "returnType": "void"
       }
     ],

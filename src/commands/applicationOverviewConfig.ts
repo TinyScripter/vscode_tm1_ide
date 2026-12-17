@@ -12,7 +12,7 @@ import { openAppDocument } from './applicationCommands';
 import { errMsg } from '../utils/errMsg';
 import { normalizeElementName } from '../utils/tm1ElementName';
 import {
-  appRowId, buildAppKpis, buildAppRows, missingRefs, refLabel, scanWorkbook,
+  appRowId, buildAppKpis, buildAppRows, foreignServers, missingRefs, refLabel, scanWorkbook,
   DEFINED_NAMES, type WorkbookRef,
 } from './applicationOverviewPure';
 
@@ -27,6 +27,7 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
   const columns: ColumnDef[] = [
     { key: 'name', label: t('Name'), kind: 'link', sortable: true },
     { key: 'missing', label: t('Missing on server'), kind: 'badges', sortable: true, lazy: true },
+    { key: 'servers', label: t('Other servers'), kind: 'badges', sortable: true, lazy: true },
     { key: 'cubes', label: t('Cubes in formulas'), kind: 'badges', sortable: true, lazy: true },
     { key: 'dimensions', label: t('Dimensions in formulas'), kind: 'badges', sortable: true, lazy: true },
     { key: 'folder', label: t('Folder'), kind: 'text', sortable: true },
@@ -42,6 +43,7 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
     { key: 'stale', label: t('Unchanged > 2 years') },
     { key: 'broken', label: t('References without target') },
     { key: 'missingWb', label: t('Workbooks with missing objects') },
+    { key: 'foreignWb', label: t('Workbooks using other servers') },
   ];
   return {
     viewType: 'tm1ApplicationOverview',
@@ -61,10 +63,11 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
     lazyFetch: async (cfg, _rows, emit) => {
       const byId = lastWalk.get(cfg.serverUrl ?? '');
       const workbooks = [...(byId?.values() ?? [])].filter(e => e.type === 'document');
+      // Runs on open and on Refresh: judge "missing" against the server's current lists (E2E sec-F3).
       const [serverName, cubeNames, dimNames] = await Promise.all([
         fetchServerName(cfg).catch(() => ''),
-        fetchNames('Cubes', cfg),
-        fetchNames('Dimensions', cfg),
+        fetchNames('Cubes', cfg, { fresh: true }),
+        fetchNames('Dimensions', cfg, { fresh: true }),
       ]);
       const cubes = new Set(cubeNames.map(normalizeElementName));
       const dims = new Set(dimNames.map(normalizeElementName));
@@ -72,6 +75,7 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
       // judging against it would flag every reference as missing.
       const canJudge = cubes.size > 0 && dims.size > 0;
       const withMissing: string[] = [];
+      const withForeign: string[] = [];
       // Download + unzip per workbook, pooled; patches go out per batch so the
       // table fills while the rest loads (test server: 112 documents, 10 MB).
       const BATCH = 12;
@@ -93,13 +97,24 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
               { rowId: id, columnKey: 'dimensions', ...badges(refs.filter(r => r.kind === 'dimension')) },
               canJudge ? { rowId: id, columnKey: 'missing', ...badges(missing), sortValue: missing.length } : { rowId: id, columnKey: 'missing', value: NO_VALUE },
             );
+            // Without our own name every prefixed reference would pass as foreign.
+            if (serverName) {
+              const servers = foreignServers(refs, serverName);
+              if (servers.length) { withForeign.push(id); }
+              patches.push({ rowId: id, columnKey: 'servers', value: servers, sortValue: servers.length });
+            } else {
+              patches.push({ rowId: id, columnKey: 'servers', value: NO_VALUE });
+            }
           } catch {
-            for (const k of ['cubes', 'dimensions', 'missing']) { patches.push({ rowId: id, columnKey: k, value: NO_VALUE }); }
+            for (const k of ['cubes', 'dimensions', 'missing', 'servers']) { patches.push({ rowId: id, columnKey: k, value: NO_VALUE }); }
           }
         });
         emit({ type: 'patch', patches });
       }
-      emit({ type: 'kpi', kpis: [{ key: 'missingWb', label: t('Workbooks with missing objects'), value: canJudge ? String(withMissing.length) : NO_VALUE, rowIds: withMissing }] });
+      emit({ type: 'kpi', kpis: [
+        { key: 'missingWb', label: t('Workbooks with missing objects'), value: canJudge ? String(withMissing.length) : NO_VALUE, rowIds: withMissing },
+        { key: 'foreignWb', label: t('Workbooks using other servers'), value: serverName ? String(withForeign.length) : NO_VALUE, rowIds: withForeign },
+      ] });
     },
     openEditor: (cfg, id) => { void openEntry(cfg, lastWalk.get(cfg.serverUrl ?? '')?.get(id)); },
   };

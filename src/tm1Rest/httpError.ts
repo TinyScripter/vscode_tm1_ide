@@ -8,6 +8,11 @@
  * `e instanceof Tm1HttpError && e.statusCode === 404` instead of parsing text.
  */
 
+/** HTTP 412 on a write with If-Match: someone saved since we read the ETag. */
+export function isSaveConflict(err: unknown): boolean {
+  return err instanceof Tm1HttpError && err.statusCode === 412;
+}
+
 export class Tm1HttpError extends Error {
   constructor(
     message: string,

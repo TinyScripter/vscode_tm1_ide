@@ -15,33 +15,33 @@ describe('parseCellset', () => {
 
   it('populates colHeaders and colHierarchies for 2D cellset', () => {
     const table = parseCellset(fx('2d-with-title'));
-    expect(table.colHierarchies).toEqual(['Kennzahl']);
+    expect(table.colHierarchies).toEqual(['Measure']);
     expect(table.colHeaders).toHaveLength(14);
-    expect(table.colHeaders[0]).toEqual(['Plan_SWS']);
-    expect(table.colHeaders[1]).toEqual(['Ist_SWS']);
+    expect(table.colHeaders[0]).toEqual(['Planned']);
+    expect(table.colHeaders[1]).toEqual(['Actual']);
   });
 
   it('populates rowHeaders and rowHierarchies for 2D cellset', () => {
     const table = parseCellset(fx('2d-with-title'));
-    expect(table.rowHierarchies).toEqual(['Fakultaet']);
+    expect(table.rowHierarchies).toEqual(['Region']);
     expect(table.rowHeaders).toHaveLength(21);
-    expect(table.rowHeaders[0]).toEqual(['Alle_Fakultaeten']);
-    expect(table.rowHeaders[1]).toEqual(['Wirtschaftswissenschaften']);
+    expect(table.rowHeaders[0]).toEqual(['All_Regions']);
+    expect(table.rowHeaders[1]).toEqual(['Region_A']);
   });
 
   it('extracts title axis as slicer headers', () => {
     const table = parseCellset(fx('2d-with-title'));
     expect(table.titleHeaders).toEqual([
-      { hierarchy: 'Semester', member: 'Alle_Semester' },
-      { hierarchy: 'Dozent',   member: 'Alle_Dozenten' },
+      { hierarchy: 'Period', member: 'All_Periods' },
+      { hierarchy: 'Owner',   member: 'All_Owners' },
       { hierarchy: 'Version',  member: 'Plan' },
     ]);
   });
 
   it('fills cells in row-major order (cells[row][col])', () => {
     const table = parseCellset(fx('2d-with-title'));
-    // Raw fixture: cell[0]={ordinal:0, value:252} (Plan_SWS × Alle_Fakultaeten),
-    // cell[1]={ordinal:1, value:250} (Ist_SWS × Alle_Fakultaeten). So row-major by row.
+    // Raw fixture: cell[0]={ordinal:0, value:252} (Planned × All_Regions),
+    // cell[1]={ordinal:1, value:250} (Actual × All_Regions). So row-major by row.
     expect(table.cells).toHaveLength(21);
     expect(table.cells[0]).toHaveLength(14);
     expect(table.cells[0][0]).toEqual({ value: 252, formatted: '252,00' });
@@ -57,25 +57,25 @@ describe('parseCellset', () => {
     expect(table.cells[0]).toHaveLength(14);
     expect(table.cells[0][0]).toEqual({ value: 252, formatted: '252,00' });
     // Title axis absorbs all dimensions not on cols
-    expect(table.titleHeaders.map(t => t.hierarchy)).toEqual(['Semester', 'Dozent', 'Fakultaet', 'Version']);
+    expect(table.titleHeaders.map(t => t.hierarchy)).toEqual(['Period', 'Owner', 'Region', 'Version']);
   });
 
   it('WHERE clause members end up in title axis', () => {
     const table = parseCellset(fx('with-where-clause'));
     expect(table.dims).toEqual({ cols: 2, rows: 21 });
-    // WHERE ([Semester].[Alle_Semester]) fixes Semester on title axis
-    const semesterHeader = table.titleHeaders.find(t => t.hierarchy === 'Semester');
-    expect(semesterHeader?.member).toBe('Alle_Semester');
+    // WHERE ([Period].[All_Periods]) fixes Period on title axis
+    const periodHeader = table.titleHeaders.find(t => t.hierarchy === 'Period');
+    expect(periodHeader?.member).toBe('All_Periods');
   });
 
   it('crossjoin on rows produces multi-hierarchy rowHeaders', () => {
     const table = parseCellset(fx('crossjoin-rows'));
-    expect(table.rowHierarchies).toEqual(['Fakultaet', 'Version']);
+    expect(table.rowHierarchies).toEqual(['Region', 'Version']);
     // Each row's header tuple has one member per hierarchy
     for (const row of table.rowHeaders) {
       expect(row).toHaveLength(2);
     }
-    expect(table.rowHeaders[0]).toEqual(['Alle_Fakultaeten', 'Plan']);
+    expect(table.rowHeaders[0]).toEqual(['All_Regions', 'Plan']);
   });
 
   it('null cell values are preserved; formatted keeps server locale string', () => {
@@ -96,5 +96,34 @@ describe('parseCellset', () => {
     expect(table.rowHeaders).toEqual([]);
     expect(table.titleHeaders).toEqual([]);
     expect(table.cells).toEqual([[]]);
+  });
+
+  // cube-F1 (E2E 292): a 2-dim cube with COLUMNS + ROWS has no title axis; axis 1
+  // carries Ordinal 1 either way (measured v11 + v12, cellsetAxisOrdinalProbe.js).
+  const axis = (ord: number, hier: string, members: string[]) => ({
+    Ordinal: ord, Hierarchies: [{ Name: hier }], Tuples: members.map((m) => ({ Members: [{ Name: m }] })),
+  });
+
+  it('two axes with several tuples on axis 1 are COLUMNS + ROWS, not a title axis', () => {
+    const table = parseCellset({
+      Axes: [axis(0, 'a', ['x1', 'x2']), axis(1, 'b', ['y1', 'y2'])],
+      Cells: [0, 1, 2, 3].map((o) => ({ Ordinal: o, Value: o, FormattedValue: String(o) })),
+    } as never);
+    expect(table.dims).toEqual({ cols: 2, rows: 2 });
+    expect(table.rowHeaders).toEqual([['y1'], ['y2']]);
+    expect(table.titleHeaders).toEqual([]);
+    expect(table.cells[1][1].value).toBe(3);
+  });
+
+  it('two axes with an empty axis 1 are ROWS without rows (NON EMPTY dropped all)', () => {
+    const table = parseCellset({ Axes: [axis(0, 'a', ['x1']), axis(1, 'b', [])], Cells: [] } as never);
+    expect(table.dims).toEqual({ cols: 1, rows: 0 });
+    expect(table.titleHeaders).toEqual([]);
+  });
+
+  it('two axes with one tuple on axis 1 stay COLUMNS + title (columns-only query)', () => {
+    const table = parseCellset({ Axes: [axis(0, 'a', ['x1', 'x2']), axis(1, 'b', ['x2'])], Cells: [] } as never);
+    expect(table.dims).toEqual({ cols: 2, rows: 1 });
+    expect(table.titleHeaders).toEqual([{ hierarchy: 'b', member: 'x2' }]);
   });
 });

@@ -7,6 +7,7 @@ import { vr } from './viewRun';
 import { fetchRows } from './viewFetch';
 import { rowsComplete } from './viewQuery';
 import { freshAnswer } from './viewActions';
+import { fmtNumber } from '../../utils/displayFormat';
 
 const L = getL10n();
 
@@ -98,7 +99,7 @@ export function insertNamesAt(targetName: string, below: boolean, nameList: read
   // here there are too many. A shared text ("please filter") would make the
   // user guess WHY - and with 50,000 completely loaded rows
   // "the whole set must be loaded" would simply be wrong.
-  if (vr.rows.length > MOVE_CAP) { flashBanner(fmt(L, 'vwMoveTooManyRows', MOVE_CAP.toLocaleString())); return; }
+  if (vr.rows.length > MOVE_CAP) { flashBanner(fmt(L, 'vwMoveTooManyRows', fmtNumber(MOVE_CAP))); return; }
   const visibleNames = vr.rows.map((r) => r.name);
   const targetIdx = visibleNames.indexOf(targetName);
   // No target row, no position - then "above" is not stated.
@@ -132,7 +133,7 @@ export function moveNamesTo(targetName: string, below: boolean, nameList: readon
   // here there are too many. A shared text ("please filter") would make the
   // user guess WHY - and with 50,000 completely loaded rows
   // "the whole set must be loaded" would simply be wrong.
-  if (vr.rows.length > MOVE_CAP) { flashBanner(fmt(L, 'vwMoveTooManyRows', MOVE_CAP.toLocaleString())); return; }
+  if (vr.rows.length > MOVE_CAP) { flashBanner(fmt(L, 'vwMoveTooManyRows', fmtNumber(MOVE_CAP))); return; }
   const visibleNames = vr.rows.map((r) => r.name);
   if (visibleNames.indexOf(targetName) < 0) { return; }
   const toMove = new Set(nameList);

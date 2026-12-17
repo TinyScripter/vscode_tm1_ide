@@ -1,5 +1,8 @@
 import type * as monacoType from 'monaco-editor';
 import { collectIdentifierNames } from './tiIdentifiers';
+import { fmt, getL10n } from '../_shared/l10n';
+
+const L = getL10n();
 
 interface NamedThing { Name: string; Type?: string | number }
 
@@ -38,7 +41,7 @@ export function registerVariableCompletions(
           label: name,
           kind: KIND_TYPE_PARAMETER,
           insertText: name,
-          detail: `Parameter (${typeLabel})`,
+          detail: fmt(L, 'complParamDetail', typeLabel),
           sortText: '01' + lower,
           range,
         });
@@ -55,7 +58,7 @@ export function registerVariableCompletions(
           label: name,
           kind: KIND_FIELD,
           insertText: name,
-          detail: `Datasource-Variable (${typeLabel})`,
+          detail: fmt(L, 'complDsVarDetail', typeLabel),
           sortText: '02' + lower,
           range,
         });
@@ -69,7 +72,7 @@ export function registerVariableCompletions(
           label: ident,
           kind: KIND_VARIABLE,
           insertText: ident,
-          detail: 'Variable',
+          detail: L.complVarDetail,
           sortText: '03' + lower,
           range,
         });

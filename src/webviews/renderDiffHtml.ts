@@ -20,6 +20,9 @@ export type DiffViewInput = {
   cubeDims?: Record<string, string[]>;
   /** Webview URI of out/webview/tiTestDiff.js; omitted in unit tests. */
   scriptUri?: string;
+  /** Simulator warnings of this run (e.g. a dimension without fixture data) —
+   *  often the cause of a FAIL, so they stand above the diffs. */
+  warnings?: readonly string[];
 };
 
 const fmtValue = (v: number | string | undefined): string => {
@@ -310,7 +313,7 @@ const STYLES = `
 `;
 
 export function renderDiffHtml(input: DiffViewInput): string {
-  const { manifest, diff, summary, cspNonce, cubeDims, scriptUri } = input;
+  const { manifest, diff, summary, cspNonce, cubeDims, scriptUri, warnings } = input;
   const rootManifest = isRootManifest(manifest) ? manifest : undefined;
   const manifestProcess = rootManifest?.process ?? '';
   const manifestCapturedAt = rootManifest?.captured?.at ?? '';
@@ -348,6 +351,7 @@ export function renderDiffHtml(input: DiffViewInput): string {
     <button data-filter="all" class="active">${escapeHtml(vscode.l10n.t('All'))}</button>
     <button data-filter="diffs">${escapeHtml(vscode.l10n.t('Diffs only'))}</button>
   </div>
+  ${warnings && warnings.length > 0 ? `<section class="section"><h2>${escapeHtml(vscode.l10n.t('Simulator warnings'))} <span class="badge fail">${warnings.length}</span></h2><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></section>` : ''}
   ${renderCellSection(diff.cell, cubeDims)}
   ${renderOpListSection('dimensions', vscode.l10n.t('Dimensions'), diff.dim)}
   ${renderOpListSection('attributes', vscode.l10n.t('Attributes'), diff.attr)}

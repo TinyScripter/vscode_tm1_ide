@@ -52,3 +52,25 @@ export function normalizeServerUrl(raw: string): string {
 export function isSaasHost(url: string): boolean {
   try { return /\.planninganalytics\.saas\.ibm\.com$/i.test(new URL(url).hostname); } catch { return false; }
 }
+
+/**
+ * Identity of a TM1 database behind a profile: the URL without trailing slash
+ * and case, plus instance and database on v12 (one gateway URL serves many).
+ * The user is not part of it: a second login reaches the same database.
+ */
+export function instanceKey(s: { serverUrl: string; v12?: { instance: string; database: string } }): string {
+  const url = s.serverUrl.trim().replace(/\/+$/, '').toLowerCase();
+  return s.v12 ? `${url}|${s.v12.instance}|${s.v12.database}`.toLowerCase() : url;
+}
+
+/**
+ * Do two profiles reach the same TM1 database? Deploying from one onto the
+ * other would write onto the source itself (E2E git-F6).
+ */
+export function sameInstance(
+  a?: { serverUrl?: string; v12?: { instance: string; database: string } },
+  b?: { serverUrl?: string; v12?: { instance: string; database: string } },
+): boolean {
+  if (!a?.serverUrl || !b?.serverUrl) { return false; }
+  return instanceKey({ serverUrl: a.serverUrl, v12: a.v12 }) === instanceKey({ serverUrl: b.serverUrl, v12: b.v12 });
+}

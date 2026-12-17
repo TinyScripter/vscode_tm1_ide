@@ -5,6 +5,8 @@
  */
 export const FILTER_COMBO_CSS = `
     .title-combo { position: relative; display: inline-flex; }
+    /* The select stays the value carrier inside the wrapper; the button shows it. */
+    .title-combo > select { display: none !important; }
     .title-combo-btn {
       background: var(--vscode-input-background);
       color: var(--vscode-input-foreground);

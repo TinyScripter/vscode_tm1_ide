@@ -51,7 +51,7 @@
       "hierarchyattrnl",
       {
         "name": "HierarchyAttrNL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {
@@ -78,7 +78,7 @@
       "hierarchyattrsl",
       {
         "name": "HierarchyAttrSL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {
@@ -106,7 +106,7 @@
       {
         "name": "HierarchyAttrPutN",
         "minParams": 4,
-        "maxParams": 4,
+        "maxParams": 5,
         "params": [
           {
             "name": "Value",
@@ -133,7 +133,7 @@
       {
         "name": "HierarchyAttrPutS",
         "minParams": 4,
-        "maxParams": 4,
+        "maxParams": 5,
         "params": [
           {
             "name": "Value",

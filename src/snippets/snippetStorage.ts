@@ -68,7 +68,9 @@ export class SnippetStorage {
       title: vscode.l10n.t('Export Snippets'),
     });
     if (!uri) { return; }
-    const exportData = snippets.map(({ trigger, name, description, body }) => ({ trigger, name, description, body }));
+    // `servers` travels along, so a scoped snippet keeps its scope (E2E editor-F3).
+    const exportData = snippets.map(({ trigger, name, description, body, servers }) =>
+      ({ trigger, name, description, body, ...(servers ? { servers } : {}) }));
     await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(exportData, null, 2), 'utf-8'));
     vscode.window.showInformationMessage(vscode.l10n.t('{0} Snippet(s) exported to {1}', snippets.length, uri.fsPath));
   }
@@ -102,7 +104,7 @@ export class SnippetStorage {
     const imported: TiSnippet[] = [];
     for (const item of parsed) {
       if (typeof item !== 'object' || item === null) { continue; }
-      const { trigger, name, description, body } = item as Record<string, unknown>;
+      const { trigger, name, description, body, servers } = item as Record<string, unknown>;
       if (typeof trigger !== 'string' || !trigger.trim()) { continue; }
       if (typeof name !== 'string' || !name.trim()) { continue; }
       imported.push({
@@ -113,6 +115,7 @@ export class SnippetStorage {
         name: (name as string).trim(),
         description: typeof description === 'string' ? description : '',
         body: typeof body === 'string' ? body : '',
+        ...(typeof servers === 'string' && servers.trim() ? { servers } : {}),
       });
     }
     if (imported.length === 0) {

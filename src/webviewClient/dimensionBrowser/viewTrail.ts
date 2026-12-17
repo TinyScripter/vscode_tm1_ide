@@ -104,7 +104,7 @@ function baseLabel(v: ViewState): string {
     case 'tree': return L.vwBaseMembers ?? 'Members';
     case 'set': return L.vwBaseAll ?? 'All';
     case 'roots': return L.vwBaseRoots ?? 'Roots';
-    case 'explicit': return fmt(L, 'vwBaseExplicit', v.base.names.length);
+    case 'explicit': return v.base.names.length ? fmt(L, 'vwBaseExplicit', v.base.names.length) : (L.vwBaseEmpty ?? 'Empty');
     case 'mdx': return v.base.label || (L.vwBaseMdx ?? 'MDX');
     default: {
       const unreachable: never = v.base;

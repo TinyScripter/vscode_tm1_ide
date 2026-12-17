@@ -19,6 +19,8 @@ const L = getL10n();
  */
 export interface ViewControlCallbacks {
   setBase: (kind: 'tree' | 'set') => void;
+  /** The list without a row, to fill by paste. */
+  setEmptyBase: () => void;
   keepMarked: () => void;
   removeMarked: () => void;
   /**
@@ -69,7 +71,7 @@ const OLD_IDS = [
   'ctx-alias',
 ];
 const NEW_IDS = [
-  'vw-btn-base-members', 'vw-btn-base-all', 'vw-btn-keep', 'vw-btn-remove',
+  'vw-btn-base-members', 'vw-btn-base-all', 'vw-btn-base-empty', 'vw-btn-keep', 'vw-btn-remove',
   'vw-quick-n', 'vw-quick-c', 'vw-quick-s', 'vw-mark-count', 'vw-filter-input',
   'vw-attr-name', 'vw-attr-value', 'vw-attr-label', 'vw-filter-apply', 'vw-attr-apply',
   'vw-alias', 'vw-alias-label', 'vw-sort', 'vw-level', 'vw-attrcols-btn',
@@ -107,6 +109,7 @@ export function initViewControls(cbs: ViewControlCallbacks): void {
 
   bind('vw-btn-base-members', () => cbs.setBase('tree'));
   bind('vw-btn-base-all', () => cbs.setBase('set'));
+  bind('vw-btn-base-empty', () => cbs.setEmptyBase());
   bind('vw-btn-keep', () => cbs.keepMarked());
   bind('vw-btn-remove', () => cbs.removeMarked());
   bind('vw-quick-n', () => cbs.applyLayer({ kind: 'type', types: ['N'] }));

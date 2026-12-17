@@ -4,7 +4,7 @@ import { requireServerConfig } from '../serverManager';
 import { fetchNames, invalidateCache } from '../../providers/fetchNames';
 import { DimensionEditorManager } from './dimensionEditor';
 import { createDimension as createDimensionRest } from '../../tm1Rest/dimensionApi';
-import { validateDimName } from '../../dimensionEditor/dimNameValidation';
+import { validateObjectName } from '../../utils/objectNameMessage';
 
 export async function createDimensionCommand(
   node: any,
@@ -19,7 +19,7 @@ export async function createDimensionCommand(
     prompt: vscode.l10n.t('Name of the new dimension'),
     placeHolder: vscode.l10n.t('e.g. Year'),
     ignoreFocusOut: true,
-    validateInput: (val: string) => validateDimName(val, existing),
+    validateInput: (val: string) => validateObjectName('dimension', val, existing),
   });
   if (raw === undefined) return;
 

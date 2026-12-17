@@ -25,18 +25,18 @@ FROM [Cube]`,
     description: 'Hide rows with zero values, fix the slicer on one element',
     mdx:
 `SELECT
-  NON EMPTY {[Kennzahl].MEMBERS} ON COLUMNS,
-  NON EMPTY {[Fakultaet].MEMBERS} ON ROWS
+  NON EMPTY {[Measure].MEMBERS} ON COLUMNS,
+  NON EMPTY {[Region].MEMBERS} ON ROWS
 FROM [Cube]
-WHERE ([Semester].[Alle_Semester])`,
+WHERE ([Period].[All_Periods])`,
   },
   {
     label: 'Top 10',
     description: 'TOPCOUNT: largest 10 elements by a measure',
     mdx:
 `SELECT
-  {[Kennzahl].[Ist_SWS]} ON 0,
-  TOPCOUNT({[Fakultaet].MEMBERS}, 10, [Kennzahl].[Ist_SWS]) ON 1
+  {[Measure].[Actual]} ON 0,
+  TOPCOUNT({[Region].MEMBERS}, 10, [Measure].[Actual]) ON 1
 FROM [Cube]`,
   },
   {
@@ -44,9 +44,9 @@ FROM [Cube]`,
     description: 'Combine two dimensions on one axis',
     mdx:
 `SELECT
-  {[Kennzahl].MEMBERS} ON 0,
+  {[Measure].MEMBERS} ON 0,
   NON EMPTY CROSSJOIN(
-    {[Fakultaet].MEMBERS},
+    {[Region].MEMBERS},
     {[Version].MEMBERS}
   ) ON 1
 FROM [Cube]`,
@@ -56,8 +56,8 @@ FROM [Cube]`,
     description: 'All elements of a dimension (TM1 idiom)',
     mdx:
 `SELECT
-  {[Kennzahl].MEMBERS} ON 0,
-  {TM1SUBSETALL([Fakultaet])} ON 1
+  {[Measure].MEMBERS} ON 0,
+  {TM1SUBSETALL([Region])} ON 1
 FROM [Cube]`,
   },
   {
@@ -65,8 +65,8 @@ FROM [Cube]`,
     description: 'Only direct children of a consolidation element',
     mdx:
 `SELECT
-  {[Kennzahl].MEMBERS} ON 0,
-  {[Fakultaet].[Alle_Fakultaeten].CHILDREN} ON 1
+  {[Measure].MEMBERS} ON 0,
+  {[Region].[All_Regions].CHILDREN} ON 1
 FROM [Cube]`,
   },
   {
@@ -74,8 +74,8 @@ FROM [Cube]`,
     description: 'All leaf elements under a node (LEAVES flag)',
     mdx:
 `SELECT
-  {[Kennzahl].MEMBERS} ON 0,
-  DESCENDANTS([Fakultaet].[Alle_Fakultaeten], , LEAVES) ON 1
+  {[Measure].MEMBERS} ON 0,
+  DESCENDANTS([Region].[All_Regions], , LEAVES) ON 1
 FROM [Cube]`,
   },
   {
@@ -83,8 +83,8 @@ FROM [Cube]`,
     description: 'TM1FILTERBYPATTERN for elements with a pattern in the name',
     mdx:
 `SELECT
-  {[Kennzahl].MEMBERS} ON 0,
-  TM1FILTERBYPATTERN({[Fakultaet].MEMBERS}, '*wissenschaft*') ON 1
+  {[Measure].MEMBERS} ON 0,
+  TM1FILTERBYPATTERN({[Region].MEMBERS}, '*North*') ON 1
 FROM [Cube]`,
   },
 ];

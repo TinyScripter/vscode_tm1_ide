@@ -40,9 +40,13 @@ export function registerV12Mode(
     vscode.commands.registerCommand('tm1.toggleV12Mode', async () => {
       const cfg = vscode.workspace.getConfiguration('tm1');
       const current = cfg.get<boolean>('v12Mode', false);
+      // The configuration listener below does the rest, as it does for an edit in settings.json.
       await cfg.update('v12Mode', !current, vscode.ConfigurationTarget.Global);
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('tm1.v12Mode')) { return; }
+      // Diagnostics follow through their own listener (tiDiagnosticsProvider).
       updateV12StatusBar();
-      tiDiagnostics.refreshAll();
       processEditorManager.broadcastV12Mode();
     }),
   );

@@ -6,7 +6,7 @@ import { runInlinePreview } from './previewExec';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { encodeODataKey } from '../../utils/odataKey';
 import { decodeServerText } from '../../utils/serverText';
-import { buildContentsUrl, buildServerPreviewProcess, countPhysicalLines, newRecordScan, parsePreviewParams, parsePreviewRows, scanRecords, utf8SafeEnd } from './asciiPreviewPure';
+import { ASCII_PREVIEW_PROC_NAME, buildContentsUrl, buildServerPreviewProcess, countPhysicalLines, newRecordScan, parsePreviewParams, parsePreviewRows, scanRecords, utf8SafeEnd } from './asciiPreviewPure';
 import { isOk } from '../../tm1Rest/httpError';
 import { postTo } from '../../webviews/typedPost';
 import type { HostToWebview } from '../../webviewClient/processEditorMonaco/protocol';
@@ -15,7 +15,6 @@ import type { HostToWebview } from '../../webviewClient/processEditorMonaco/prot
 let _previewSeq = 0;
 
 /** Label of the transient preview process — also how its error log is named. */
-const PREVIEW_PROC_NAME = '}tm1ide_dspreview';
 
 /**
  * v12 only: read the datasource file DIRECTLY, with no TI execution at all.
@@ -86,11 +85,9 @@ async function readViaServerExecute(config: Tm1Config, filePath: string, maxLine
   const logPath = v12
     ? `Contents('Files')/Contents('${encodeODataKey(logName)}')`
     : `ErrorLogFiles('${encodeODataKey(logName)}')`;
-  const body = JSON.stringify(buildServerPreviewProcess(filePath, maxLines, logName, { v12 }));
-
-  const run = await runInlinePreview(config, body, {
+  const run = await runInlinePreview(config, (processName) => JSON.stringify(buildServerPreviewProcess(filePath, maxLines, logName, { v12, processName })), {
     logPath,
-    processName: PREVIEW_PROC_NAME,
+    runNamePrefix: ASCII_PREVIEW_PROC_NAME,
     label: 'asciiPreview',
     describeContents: `up to ${maxLines} datasource lines`,
   });

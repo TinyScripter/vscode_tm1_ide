@@ -68,7 +68,7 @@ function bauDom(): Record<string, Stub> {
 describe('apply instead of typing', () => {
   let geschichte: FilterLayer[];
   const stummel = () => ({
-    setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+    setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
     applyLayer: (l: FilterLayer) => { geschichte.push(l); },
     previewLayer: () => {}, setAlias: () => {}, setSort: () => {}, setLevel: () => {}, setAttrColumns: () => {},
   });
@@ -183,7 +183,7 @@ describe('typing shows a preview, applying completes', () => {
   let vorschauen: (FilterLayer | null)[];
   let angewandt: FilterLayer[];
   const stummel = () => ({
-    setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+    setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
     applyLayer: (l: FilterLayer) => { angewandt.push(l); },
     previewLayer: (l: FilterLayer | null) => { vorschauen.push(l); }, setAlias: () => {}, setSort: () => {}, setLevel: () => {}, setAttrColumns: () => {},
   });

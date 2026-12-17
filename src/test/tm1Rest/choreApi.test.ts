@@ -20,25 +20,15 @@ describe('choreApi', () => {
   });
 
   describe('listChores', () => {
-    it('GETs Chores with default $select and returns value array', async () => {
-      let observedUrl = '';
-      fake = await startFakeTm1((req, res) => {
-        observedUrl = req.url ?? '';
-        jsonResponse(res, 200, { value: [{ Name: 'C1', Active: true }] });
-      });
-      const out = await listChores(fakeConfig(fake.url));
-      expect(observedUrl).toContain('Chores?$select=Name,Active,StartTime,DST');
-      expect(out).toEqual([{ Name: 'C1', Active: true }]);
-    });
-
     it('honors custom $select', async () => {
       let observedUrl = '';
       fake = await startFakeTm1((req, res) => {
         observedUrl = req.url ?? '';
         jsonResponse(res, 200, { value: [] });
       });
-      await listChores(fakeConfig(fake.url), 'Name');
+      const out = await listChores(fakeConfig(fake.url), 'Name');
       expect(observedUrl).toContain('Chores?$select=Name');
+      expect(out).toEqual([]);
     });
 
     it('throws on non-2xx', async () => {
@@ -46,7 +36,7 @@ describe('choreApi', () => {
         res.statusCode = 500;
         res.end('err');
       });
-      await expect(listChores(fakeConfig(fake.url))).rejects.toThrow();
+      await expect(listChores(fakeConfig(fake.url), 'Name')).rejects.toThrow();
     });
   });
 

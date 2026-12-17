@@ -3,6 +3,7 @@ import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { apiRequest } from '../../tm1Rest/client';
 import { parseBodySafe } from '../../tm1Rest/parseRest';
 import { isOk } from '../../tm1Rest/httpError';
+import { batchRequests, batchError, BATCH_CHUNK } from '../../tm1Rest/batch';
 import { PROC_SECTIONS, type CompileFailure, type CompileResult, type ProcSection, type SourceProcess } from '../../v12Readiness/types';
 
 /** Name of the throw-away process the compiler sees. `CompileProcess` saves nothing (measured: 404 afterwards). */
@@ -40,12 +41,13 @@ export async function compileOnV12(
     if (isOk(v)) { version = parseBodySafe<{ ProductVersion?: string }>(v, {}).ProductVersion; }
   } catch { /* cosmetic */ }
 
-  for (const p of processes) {
-    if (token.isCancellationRequested) { break; }
-    if (checked % 25 === 0) {
-      progress.report({ message: `${checked} / ${processes.length}`, increment: (25 / Math.max(processes.length, 1)) * 100 });
-    }
-    const body = JSON.stringify({ Process: {
+  // One `$batch` round trip per chunk (measured 2026-12-13: CompileProcess works as a batch
+  // item on 11.8 and 12, with the same answers as lone calls; 200 processes at 50 ms RTT:
+  // 8.6 s one by one, 0.52 s batched).
+  for (let i = 0; i < processes.length && !token.isCancellationRequested; i += BATCH_CHUNK) {
+    const slice = processes.slice(i, i + BATCH_CHUNK);
+    progress.report({ message: `${i} / ${processes.length}`, increment: (slice.length / Math.max(processes.length, 1)) * 100 });
+    const answers = await batchRequests(target, slice.map(p => ({ method: 'POST' as const, url: 'CompileProcess', body: { Process: {
       Name: PROBE_NAME,
       PrologProcedure: p.code.prolog, MetadataProcedure: p.code.metadata,
       DataProcedure: p.code.data, EpilogProcedure: p.code.epilog,
@@ -53,30 +55,34 @@ export async function compileOnV12(
       // A neutral value per type: the compiler derives the type from it, the real default stays here.
       Parameters: (p.parameters ?? []).map(x => ({ ...x, Value: x.Type === 'Numeric' ? 0 : '' })),
       Variables: p.variables ?? [],
-    } });
-    const res = await apiRequest('POST', 'CompileProcess', body, 60_000, target);
-    // A refused request is not a compile error: the process counts as "not checkable". One
-    // such process is no reason to stop; ten in a row mean the request itself is wrong (or
-    // the server is) — then stop instead of firing the rest at it.
-    if (!isOk(res)) {
-      notCheckable.push(p.name);
-      if (++consecutiveHttpErrors >= MAX_CONSECUTIVE_HTTP_ERRORS) {
-        throw new Error(`CompileProcess HTTP ${res.statusCode} for ${MAX_CONSECUTIVE_HTTP_ERRORS} processes in a row (last: "${p.name}")`);
+    } } })));
+    slice.forEach((p, k) => {
+      const res = answers[k];
+      // A refused request is not a compile error: the process counts as "not checkable". One
+      // such process is no reason to stop; ten in a row mean the request itself is wrong (or
+      // the server is) — then stop instead of firing the rest at it.
+      if (!isOk(res)) {
+        notCheckable.push(p.name);
+        if (++consecutiveHttpErrors >= MAX_CONSECUTIVE_HTTP_ERRORS) {
+          // Status 0 = the batch round trip itself failed; its reason says more than "HTTP 0".
+          const why = res.statusCode === 0 ? batchError(res, 'CompileProcess')?.message : `CompileProcess HTTP ${res.statusCode}`;
+          throw new Error(`${why} for ${MAX_CONSECUTIVE_HTTP_ERRORS} processes in a row (last: "${p.name}")`);
+        }
+        return;
       }
-      continue;
-    }
-    consecutiveHttpErrors = 0;
-    checked++;
-    type SyntaxError = { Procedure?: string; LineNumber?: number; Message?: string };
-    for (const err of parseBodySafe<{ value?: SyntaxError[] }>(res, {}).value ?? []) {
-      failures.push({
-        process: p.name,
-        section: SECTION_BY_PROCEDURE[err.Procedure ?? ''] ?? PROC_SECTIONS[0],
-        // The compiler counts from 1, the report from 0.
-        line: Math.max(0, (err.LineNumber ?? 1) - 1),
-        message: err.Message ?? '',
-      });
-    }
+      consecutiveHttpErrors = 0;
+      checked++;
+      type SyntaxError = { Procedure?: string; LineNumber?: number; Message?: string };
+      for (const err of parseBodySafe<{ value?: SyntaxError[] }>(res, {}).value ?? []) {
+        failures.push({
+          process: p.name,
+          section: SECTION_BY_PROCEDURE[err.Procedure ?? ''] ?? PROC_SECTIONS[0],
+          // The compiler counts from 1, the report from 0.
+          line: Math.max(0, (err.LineNumber ?? 1) - 1),
+          message: err.Message ?? '',
+        });
+      }
+    });
   }
   return { server, ...(version ? { version } : {}), checked, failures, notCheckable, partial: checked + notCheckable.length < processes.length };
 }

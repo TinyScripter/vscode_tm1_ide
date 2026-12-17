@@ -7,9 +7,12 @@
 // `l10n/bundle.l10n.de.json`.
 import * as vscode from 'vscode';
 import type { L10nMap } from '../../webviewClient/_shared/l10n';
+import { buildMergeDialogL10n } from '../../webviews/mergeDialogL10n';
 
 export function buildRuleEditorMonacoL10n(): L10nMap {
   return {
+    // conflict dialog (someone else saved the rules meanwhile)
+    ...buildMergeDialogL10n(),
     // toolbar (static body) — title label mirrors the process editor's
     // static "Process" (front of the toolbar, before the code-actions).
     titleRules: vscode.l10n.t('Rules'),

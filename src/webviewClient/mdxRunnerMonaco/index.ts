@@ -114,8 +114,8 @@ if (snippetSelect) {
   for (const s of STARTER_SNIPPETS) {
     const opt = document.createElement('option');
     opt.value = s.label;
-    opt.textContent = s.label;
-    opt.title = s.description;
+    opt.textContent = L['snip:' + s.label] ?? s.label;
+    opt.title = L['snip:' + s.description] ?? s.description;
     snippetSelect.appendChild(opt);
   }
   snippetSelect.addEventListener('change', () => {
@@ -143,6 +143,7 @@ function setRunning(running: boolean): void {
 }
 
 function showEmpty(): void {
+  virtCleanup?.();
   if (emptyEl)  { emptyEl.style.display = ''; }
   if (errorEl)  { errorEl.classList.remove('visible'); }
   if (contextEl) { contextEl.classList.remove('visible'); }
@@ -153,6 +154,7 @@ function showEmpty(): void {
 }
 
 function showError(err: { code: string; message: string }): void {
+  virtCleanup?.();
   if (emptyEl)  { emptyEl.style.display = 'none'; }
   if (mountEl)  { mountEl.innerHTML = ''; }
   if (contextEl) { contextEl.classList.remove('visible'); }
@@ -268,9 +270,12 @@ function renderTable(table: CellsetTable): void {
   }
   tableEl.appendChild(thead);
 
-  const tbody = document.createElement('tbody');
-  for (let r = 0; r < dims.rows; r++) {
+  tableEl.appendChild(document.createElement('tbody'));
+  mountEl.appendChild(tableEl);
+
+  const buildRow = (r: number): HTMLTableRowElement => {
     const tr = document.createElement('tr');
+    tr.dataset.r = String(r);
     if (rowHierCount > 0) {
       const rowTuple = rowHeaders[r] || [];
       for (let rh = 0; rh < rowHierCount; rh++) {
@@ -290,13 +295,73 @@ function renderTable(table: CellsetTable): void {
       if (cell.value === null) { td.classList.add('num', 'null'); }
       else if (cell.value === 0) { td.classList.add('zero'); }
       td.textContent = cell.formatted;
-      td.title = buildCellTooltip(table, r, c, cell);
       tr.appendChild(td);
     }
-    tbody.appendChild(tr);
-  }
-  tableEl.appendChild(tbody);
-  mountEl.appendChild(tableEl);
+    return tr;
+  };
+  // The cell tooltip is built when the pointer reaches the cell: building it
+  // for every cell up front cost more than the table itself.
+  tableEl.addEventListener('mouseover', (e) => {
+    const td = (e.target as HTMLElement).closest('td');
+    const tr = td?.parentElement as HTMLTableRowElement | null;
+    if (!td || !tr || td.title || td.classList.contains('rowhead') || tr.dataset.r === undefined) { return; }
+    const r = Number(tr.dataset.r), c = td.cellIndex - rowHierCount;
+    td.title = buildCellTooltip(table, r, c, (cells[r] || [])[c] || { value: null, formatted: '' });
+  });
+  renderRows(tableEl, dims.rows, rowHierCount + dims.cols, buildRow);
+}
+
+/** Rows drawn above and below the visible ones. */
+const VIRT_BUFFER = 15;
+let virtCleanup: (() => void) | null = null;
+
+/**
+ * Draws only the rows in view (plus VIRT_BUFFER), with spacer rows for the
+ * rest, as the cube viewer does: 250 000 cells were 254 487 DOM nodes and a
+ * 3 s freeze. shortcut: columns are all drawn — a result with thousands of
+ * columns stays heavy; virtualize columns too if that shows up.
+ * shortcut: column widths follow the rows drawn, so a column with one wide value
+ * far down widens while it is in view; fix the widths from the data if users notice.
+ */
+function renderRows(tableEl: HTMLTableElement, rowCount: number, colCount: number, buildRow: (r: number) => HTMLTableRowElement): void {
+  virtCleanup?.();
+  virtCleanup = null;
+  const pane = mountEl?.parentElement;
+  if (!pane || rowCount === 0) { return; }
+  const theadH = tableEl.tHead?.offsetHeight ?? 0;
+  const sample = buildRow(0);
+  tableEl.tBodies[0].appendChild(sample);
+  const rowH = Math.max(1, sample.offsetHeight || 20);
+  const spacer = (rows: number): HTMLTableRowElement => {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = colCount;
+    td.style.cssText = `height:${rows * rowH}px;padding:0;border:0;background:none`;
+    tr.appendChild(td);
+    return tr;
+  };
+  let drawn = '';
+  const draw = (): void => {
+    const start = Math.max(0, Math.floor((pane.scrollTop - tableEl.offsetTop - theadH) / rowH));
+    const from = Math.max(0, start - VIRT_BUFFER);
+    const to = Math.min(rowCount, start + Math.ceil(pane.clientHeight / rowH) + 1 + VIRT_BUFFER);
+    // A scroll of a few pixels keeps the same window: nothing to rebuild.
+    if (drawn === `${from}:${to}`) { return; }
+    drawn = `${from}:${to}`;
+    const body = document.createElement('tbody');
+    if (from > 0) { body.appendChild(spacer(from)); }
+    for (let r = from; r < to; r++) { body.appendChild(buildRow(r)); }
+    if (to < rowCount) { body.appendChild(spacer(rowCount - to)); }
+    tableEl.replaceChild(body, tableEl.tBodies[0]);
+  };
+  draw();
+  let raf = 0;
+  const onScroll = (): void => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
+  pane.addEventListener('scroll', onScroll, { passive: true });
+  // A taller pane shows more rows without a scroll event.
+  const resize = new ResizeObserver(onScroll);
+  resize.observe(pane);
+  virtCleanup = (): void => { cancelAnimationFrame(raf); pane.removeEventListener('scroll', onScroll); resize.disconnect(); };
 }
 
 function run(): void {

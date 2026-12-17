@@ -40,7 +40,7 @@
       {
         "name": "CubeProcessFeeders",
         "minParams": 1,
-        "maxParams": 1,
+        "maxParams": 2,
         "params": [
           {
             "name": "CubeName",
@@ -54,7 +54,7 @@
       "cuberuleappend",
       {
         "name": "CubeRuleAppend",
-        "minParams": 3,
+        "minParams": 2,
         "maxParams": 3,
         "params": [
           {

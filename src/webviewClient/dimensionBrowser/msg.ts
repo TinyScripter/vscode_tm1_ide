@@ -22,6 +22,8 @@
  */
 
 import { state } from './state';
+import { vr } from './viewRun';
+import { fetchRows } from './viewFetch';
 import { _updateSelectionFooter } from './footer';
 import { clearMarks } from './viewMarks';
 import { _closeSaveModal } from './saveMode';
@@ -50,6 +52,10 @@ const handlers: MsgTable = {
   ...sessionHandlers,
   ...subsetHandlers,
   ...drillHandlers,
+
+  // The same view, collapse state and selection again, with the saved structure.
+  // A fetch already running brings the new state anyway.
+  dimensionChanged: () => { if (!vr.fetching) { fetchRows(false); } },
 
   // ── Workbench: hand out the state ───────────────────────────────────────
   // The EXPRESSION is the statement, not the intent stack and certainly not a

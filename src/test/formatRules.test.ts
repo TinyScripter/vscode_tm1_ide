@@ -223,6 +223,14 @@ describe('operatorSpacing string concat |', () => {
 });
 
 describe('spaceAfterCommentHash', () => {
+  it('leaves the markers #region, #endregion (any case) and #* alone; #foo still gets its space (E2E x-F2)', () => {
+    expect(spaceAfterCommentHash('#region Load')).toBe('#region Load');
+    expect(spaceAfterCommentHash('  #EndRegion')).toBe('  #EndRegion');
+    expect(spaceAfterCommentHash('#Region')).toBe('#Region');
+    expect(spaceAfterCommentHash('#*** generated ***')).toBe('#*** generated ***');
+    expect(spaceAfterCommentHash('#regional sales')).toBe('# regional sales');
+    expect(spaceAfterCommentHash('#foo')).toBe('# foo');
+  });
   it('inserts a space after #', () => {
     expect(spaceAfterCommentHash('#foo')).toBe('# foo');
   });

@@ -8,7 +8,8 @@ import { rememberColumnWidths } from '../columnWidthStore';
 import { buildOverviewL10n } from './overviewL10n';
 import { errMsg } from '../../utils/errMsg';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
-import { formatServerLabel, getServerNameByUrl } from '../../serverState/state';
+import { formatServerLabel, getServerIdByConfig } from '../../serverState/state';
+import { getUserRole, isModelAdmin } from '../../serverState/userRole';
 import type { ColumnDef, KpiDef, OverviewRow, KpiValue } from './overviewTypes';
 import type { HostToOverview, OverviewToHost } from './overviewProtocol';
 import { postTo } from '../typedPost';
@@ -79,7 +80,7 @@ export class OverviewPanelManager {
     this._panels.set(key, panel);
     panel.webview.html = getOverviewHtml(panel.webview, this._extensionUri, {
       title: this._config.title,
-      serverLabel: formatServerLabel(cfg.serverUrl, getServerNameByUrl) ?? cfg.serverUrl ?? '',
+      serverLabel: formatServerLabel(cfg) ?? cfg.serverUrl ?? '',
       // Own widths per category: cubes and processes have different columns.
       widthKind: this._config.viewType,
     });
@@ -100,6 +101,11 @@ export class OverviewPanelManager {
       const { rows, kpis } = await this._config.baseFetch(cfg);
       if (!alive()) { return; }
       post({ type: 'rows', rows, kpis });
+      // Same hint as the tree (w-nonadmin O1): an empty list for a reader is a rights question.
+      const serverId = getServerIdByConfig(cfg);
+      if (rows.length === 0 && serverId && !isModelAdmin(getUserRole(serverId))) {
+        post({ type: 'error', message: vscode.l10n.t('Nothing visible — your user may lack read rights on this server.') });
+      }
       if (this._config.lazyFetch) {
         await this._config.lazyFetch(cfg, rows, (m) => { if (alive()) { post(m); } });
       }

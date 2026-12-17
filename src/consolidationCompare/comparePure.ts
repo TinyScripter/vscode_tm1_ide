@@ -1,4 +1,5 @@
 import { normalizeElementName } from '../utils/tm1ElementName';
+import { csvLine } from '../utils/csvLine';
 // Consolidation compare: effective weight of every leaf under a root, compared
 // against a reference root. Pure — runs in the extension host and is bundled
 // into the webview client.
@@ -560,10 +561,3 @@ export function groupByRefParent(refModel: Model, ref: string, leaves: readonly 
   return out;
 }
 
-/** One CSV line, `;`-separated, quoted where needed. */
-export function csvLine(fields: readonly (string | number)[]): string {
-  return fields.map(f => {
-    const v = String(f);
-    return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-  }).join(';');
-}

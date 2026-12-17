@@ -4,6 +4,7 @@
 import type { CubeStat, StatFormat } from '../../cubeStats/cubeStatsTypes';
 import type { CubeStatsBootstrap, CubeStatsToHost, CubeStatsToWebview } from './protocol';
 import { escapeHtml as esc } from '../htmlUtils';
+import { fmtFixed, fmtNumber } from '../../utils/displayFormat';
 import { getVsCodeApi } from '../_shared/vscodeApi';
 
 const vscode = getVsCodeApi<CubeStatsToHost>();
@@ -19,14 +20,14 @@ const fmtBytes = (n: number): string => {
   if (!isFinite(n) || n <= 0) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB']; let v = n, i = 0;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return (v >= 100 ? v.toFixed(0) : v.toFixed(v >= 10 ? 1 : 2)) + ' ' + u[i];
+  return fmtFixed(v, v >= 100 ? 0 : v >= 10 ? 1 : 2) + ' ' + u[i];
 };
 const fmtInt = (n: number): string => {
   if (!isFinite(n) || n <= 0) return '0';
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return fmtNumber(Math.round(n));
 };
-const fmtPct = (n: number): string => (isFinite(n) ? n.toFixed(1) + '%' : '0%');
-const fmtNum = (n: number): string => (isFinite(n) ? n.toFixed(2) : '0');
+const fmtPct = (n: number): string => (isFinite(n) ? fmtFixed(n, 1) + '%' : '0%');
+const fmtNum = (n: number): string => (isFinite(n) ? fmtFixed(n, 2) : '0');
 const fmt = (val: number, format: StatFormat): string => {
   if (format === 'bytes') return fmtBytes(val);
   if (format === 'int') return fmtInt(val);

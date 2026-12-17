@@ -71,7 +71,7 @@ function bauDom() {
 
 function bauCbs() {
   return {
-    setBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(), applyLayer: vi.fn(),
+    setBase: vi.fn(), setEmptyBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(), applyLayer: vi.fn(),
     previewLayer: vi.fn(), setAlias: vi.fn(), setSort: vi.fn(), setLevel: vi.fn(),
     setAttrColumns: vi.fn(),
   };

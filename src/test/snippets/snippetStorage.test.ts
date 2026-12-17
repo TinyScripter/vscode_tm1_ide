@@ -1,7 +1,8 @@
 // Snippet storage ran without any test until 2026-08-29 — it was a
 // line-for-line copy of `ProcessTemplateStorage`. When merging onto
 // `namedStore`, this test covers the four operations and the visibility.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as vscodeMock from 'vscode';
 import type * as vscode from 'vscode';
 import { SnippetStorage, type TiSnippet } from '../../snippets/snippetStorage';
 
@@ -54,5 +55,27 @@ describe('SnippetStorage', () => {
     expect(storage.getFiltered('Prod').map(s => s.id)).toEqual(['frei', 'nurProd']);
     expect(storage.getFiltered('Dev').map(s => s.id)).toEqual(['frei']);
     expect(storage.getFiltered(undefined).map(s => s.id)).toEqual(['frei']);
+  });
+
+  it('export and import keep the servers filter (E2E editor-F3)', async () => {
+    let written = '';
+    const w = vscodeMock.window as unknown as Record<string, unknown>;
+    const ws = vscodeMock.workspace as unknown as Record<string, unknown>;
+    const saved = { save: w.showSaveDialog, open: w.showOpenDialog, fs: ws.fs };
+    w.showSaveDialog = vi.fn(async () => ({ fsPath: '/x.json' }));
+    w.showOpenDialog = vi.fn(async () => [{ fsPath: '/x.json' }]);
+    ws.fs = {
+      writeFile: vi.fn(async (_u: unknown, b: Uint8Array) => { written = Buffer.from(b).toString('utf-8'); }),
+      readFile: vi.fn(async () => Buffer.from(written, 'utf-8')),
+    };
+    try {
+      await storage.save(snip('a', { servers: 'e2e;other' }));
+      await storage.exportToFile();
+      expect(JSON.parse(written)[0].servers).toBe('e2e;other');
+      await storage.importFromFile(() => {});
+      expect(storage.getAll()[1].servers).toBe('e2e;other');
+    } finally {
+      w.showSaveDialog = saved.save; w.showOpenDialog = saved.open; ws.fs = saved.fs;
+    }
   });
 });

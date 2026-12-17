@@ -46,7 +46,7 @@ function bauDom(): Record<string, Stub> {
 }
 
 const stummel = {
-  setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+  setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
   applyLayer: () => {}, previewLayer: () => {}, setAlias: () => {}, setSort: () => {}, setLevel: () => {}, setAttrColumns: () => {},
 };
 

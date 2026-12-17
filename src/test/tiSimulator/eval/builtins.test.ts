@@ -135,10 +135,23 @@ describe('builtins', () => {
     expect(findBuiltin('Foo')).toBeUndefined();
   });
 
-  it('Scan returns 1-based index of first occurrence (0 if absent)', () => {
+  it('Scan returns 1-based index of first occurrence (0 if absent, 1 for an empty needle)', () => {
     expect(findBuiltin('Scan')!.invoke(['.', 'file.txt'])).toBe(5);
     expect(findBuiltin('Scan')!.invoke(['z', 'file.txt'])).toBe(0);
-    expect(findBuiltin('Scan')!.invoke(['', 'file.txt'])).toBe(0);
+    expect(findBuiltin('Scan')!.invoke(['', 'abc'])).toBe(1); // SCAN('','abc') = 1 on TM1 (E2E 614)
+  });
+
+  // Measured live on 11.8 (E2E 614, capture vs simulate).
+  it('SUBST and DELET with a start before 1 answer *ERR*', () => {
+    expect(findBuiltin('SUBST')!.invoke(['abc', 0, 2])).toBe('*ERR*');
+    expect(findBuiltin('SUBST')!.invoke(['abc', 5, 2])).toBe('');
+    expect(findBuiltin('DELET')!.invoke(['abc', 0, 1])).toBe('*ERR*');
+  });
+
+  it("NUMBR drops a comma as thousands separator (NUMBR('1,5') = 15)", () => {
+    expect(findBuiltin('NUMBR')!.invoke(['1,5'])).toBe(15);
+    expect(findBuiltin('NUMBR')!.invoke(['12.5'])).toBe(12.5);
+    expect(findBuiltin('NUMBR')!.invoke(['abc'])).toBe(0);
   });
 
   it('FileExists always returns 1 (simulator stub)', () => {
@@ -157,9 +170,9 @@ describe('builtins', () => {
     expect(findBuiltin('TM1User')!.invoke([])).toBe('');
   });
 
-  it('INT truncates toward zero', () => {
+  it('INT rounds down (INT(-2.7) = -3 on TM1, E2E 614)', () => {
     expect(findBuiltin('INT')!.invoke([3.7])).toBe(3);
-    expect(findBuiltin('INT')!.invoke([-3.7])).toBe(-3);
+    expect(findBuiltin('INT')!.invoke([-2.7])).toBe(-3);
   });
 
   it('RAND returns a number in [0,1)', () => {
@@ -210,10 +223,11 @@ describe('builtins', () => {
     expect(f(1000, '#,0', '.', ',')).toBe('1,000');
   });
 
-  it('Fill repeats char n times', () => {
+  it('Fill repeats the text up to n characters (FILL(\'ab\',5) = \'ababa\' on TM1, E2E 614)', () => {
     expect(findBuiltin('Fill')!.invoke(['0', 5])).toBe('00000');
-    expect(findBuiltin('Fill')!.invoke(['xy', 3])).toBe('xyxyxy');
+    expect(findBuiltin('Fill')!.invoke(['ab', 5])).toBe('ababa');
     expect(findBuiltin('Fill')!.invoke(['0', 0])).toBe('');
+    expect(findBuiltin('Fill')!.invoke(['', 3])).toBe('');
   });
 
   it('IF ternary picks branch by condition', () => {
@@ -893,13 +907,13 @@ describe('Phase D — view state', () => {
     findBuiltin('ViewCreate')!.invoke(['C', 'V'], f);
     findBuiltin('ViewRowDimensionSet')!.invoke(['C', 'V', 'Time', 1], f);
     findBuiltin('ViewColumnDimensionSet')!.invoke(['C', 'V', 'Region', 1], f);
-    findBuiltin('ViewTitleDimensionSet')!.invoke(['C', 'V', 'Year', 1], f);
-    findBuiltin('ViewTitleElementSet')!.invoke(['C', 'V', 'Year', '2026'], f);
+    findBuiltin('ViewTitleDimensionSet')!.invoke(['C', 'V', 'Year'], f);
+    findBuiltin('ViewTitleElementSet')!.invoke(['C', 'V', 'Year', 2], f);
     const v = f.views.get('C\tV') as ViewStateLite;
     expect(v.rowDims?.get(1)).toBe('Time');
     expect(v.columnDims?.get(1)).toBe('Region');
     expect(v.titleDims?.get(1)).toBe('Year');
-    expect(v.titleElems?.get('Year')).toBe('2026');
+    expect(v.titleElems?.get('Year')).toBe('2');
   });
 
   it('ViewExtractSkip* setters store boolean flags', () => {
@@ -1065,10 +1079,11 @@ describe('Phase D — Hierarchy queries (single-hierarchy: dim-backed)', () => {
       expect(findBuiltin('RTRIM')!.invoke([' ab  '])).toBe(' ab');
     });
 
-    it('INSRT inserts before 1-based position (clamped)', () => {
+    it('INSRT inserts before 1-based position; past the end + 1 is *ERR* (E2E 614)', () => {
       expect(findBuiltin('INSRT')!.invoke(['X', 'abc', 2])).toBe('aXbc');
       expect(findBuiltin('INSRT')!.invoke(['X', 'abc', 1])).toBe('Xabc');
-      expect(findBuiltin('INSRT')!.invoke(['X', 'abc', 9])).toBe('abcX');
+      expect(findBuiltin('INSRT')!.invoke(['X', 'abc', 4])).toBe('abcX');
+      expect(findBuiltin('INSRT')!.invoke(['X', 'abc', 10])).toBe('*ERR*');
     });
 
     it('CODEW returns code point, 0 out of range', () => {

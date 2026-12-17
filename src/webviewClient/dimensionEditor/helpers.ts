@@ -6,6 +6,7 @@
 
 import type { ElementDraft } from '../../dimensionEditor/model';
 import { state, vscode, serializeState } from './state';
+import { normalizeElementName } from '../../utils/tm1ElementName';
 import {
   escapeHtml as _pureEscapeHtml,
   validateDimensionState as _pureValidateDimensionState,
@@ -25,6 +26,19 @@ export function elementsList(): ElementDraft[] {
 export function findElement(name: unknown): ElementDraft | null {
   if (!state.data || !state.data.elements || !name) return null;
   return state.data.elements[name as string] || null;
+}
+
+/**
+ * The element TM1 would take for `name`: TM1 ignores case and spaces in names
+ * (E2E w-input-F6), so "a" and "A " are the same element as "A". Exact first,
+ * so the common case stays a lookup.
+ */
+export function findElementLikeTm1(name: string): ElementDraft | null {
+  const exact = findElement(name);
+  if (exact || !state.data) return exact;
+  const key = normalizeElementName;
+  const k = key(name);
+  return Object.values(state.data.elements).find((e) => e.marked !== 'deleted' && key(e.name) === k) ?? null;
 }
 
 export function validateClient(): string[] {

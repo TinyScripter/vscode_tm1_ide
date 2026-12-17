@@ -43,7 +43,7 @@
       "cubeattrnl",
       {
         "name": "CubeAttrNL",
-        "minParams": 3,
+        "minParams": 2,
         "maxParams": 3,
         "params": [
           {
@@ -66,7 +66,7 @@
       "cubeattrsl",
       {
         "name": "CubeAttrSL",
-        "minParams": 3,
+        "minParams": 2,
         "maxParams": 3,
         "params": [
           {

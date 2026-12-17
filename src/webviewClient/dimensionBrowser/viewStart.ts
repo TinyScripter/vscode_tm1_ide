@@ -12,7 +12,7 @@ import { vr, resetViewRun } from './viewRun';
 import { fetchRows } from './viewFetch';
 import { drawWindow, bindScroll, _resetViewportForTest } from './viewViewport';
 import { paintMarkCount } from './viewStats';
-import { keepMarked, removeMarked, applyFilter, previewLayer, popLayer } from './viewLayers';
+import { keepMarked, removeMarked, setEmptyBase, applyFilter, previewLayer, popLayer } from './viewLayers';
 import { toggleAt, setBase, setAlias, setSort, setLevel } from './viewActions';
 import { moveNamesTo } from './viewOrder';
 
@@ -238,7 +238,7 @@ export function startView(
   // `ViewControlCallbacks`). `applyFilter` takes any `FilterLayer`; the
   // button row only sends type layers.
   initViewControls({
-    setBase, keepMarked, removeMarked, applyLayer: applyFilter, previewLayer, setAlias,
+    setBase, setEmptyBase, keepMarked, removeMarked, applyLayer: applyFilter, previewLayer, setAlias,
     setSort, setLevel,
     setAttrColumns: (names) => {
       applyAttrColumns(names);

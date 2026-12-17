@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isGoneFromServer } from '../commands/tree/goneObject';
 import { getServerConfig, requireServerConfig } from '../commands/serverManager';
 import { openDimensionBrowser } from '../commands/dimension/dimensionBrowser';
 import { DimensionEditorManager } from '../commands/dimension/dimensionEditor';
@@ -17,6 +18,7 @@ import { deploySubsetsToServerCommand } from '../commands/tree/deployViewsSubset
 import { confirmAndRun } from '../commands/confirmAndRun';
 import type { ActivationContext } from './context';
 import type { Tm1Config } from '../tm1Rest/transport/types';
+import { nameCharError } from '../utils/objectNameMessage';
 
 /**
  * Registers dimension commands:
@@ -35,13 +37,14 @@ export function registerDimensionCommands(ctx: ActivationContext): void {
       const serverId = node?.meta?.serverId as string | undefined;
       return createCubeCommand(node, () => treeDataProvider.refreshCategory(serverId, 'Cubes'), context.extensionUri);
     }),
-    vscode.commands.registerCommand('tm1.browseElements', (node: Tm1TreeNode) => {
+    vscode.commands.registerCommand('tm1.browseElements', async (node: Tm1TreeNode) => {
       const dimName = node?.meta?.dimName as string | undefined;
       // Hierarchy-aware: from a hierarchy node, browse that hierarchy directly.
       const hierName = node?.meta?.hierName as string | undefined;
       const serverId = node?.meta?.serverId as string | undefined;
       const cfg = getServerConfig(serverId as string);
       if (!cfg) { return; }
+      if (dimName && await isGoneFromServer(cfg, { kind: 'dimension', dim: dimName, hier: hierName }, () => treeDataProvider.refreshCategory(serverId, 'Dimensions'))) { return; }
       void openDimensionBrowser(dimName, cfg, {
         mode: 'standalone',
         multiSelect: false,
@@ -72,6 +75,8 @@ export function registerDimensionCommands(ctx: ActivationContext): void {
       const hierName = node?.meta?.hierName as string | undefined;
       const cfg = getServerConfig(node?.meta?.serverId);
       if (!cfg) { vscode.window.showWarningMessage(vscode.l10n.t('TM1: Server not connected.')); return; }
+      if (await isGoneFromServer(cfg, { kind: 'dimension', dim: dimName, hier: hierName },
+        () => treeDataProvider.refreshCategory(node?.meta?.serverId as string | undefined, 'Dimensions'))) { return; }
       await DimensionEditorManager.open(dimName, cfg, hierName);
     }),
     // Internal: open the dimension editor by name + config (no Tree node). Used
@@ -79,7 +84,7 @@ export function registerDimensionCommands(ctx: ActivationContext): void {
     vscode.commands.registerCommand('tm1.internal.openDimensionEditor',
       (dimName: string, cfg: Tm1Config, hierName?: string) => DimensionEditorManager.open(dimName, cfg, hierName),
     ),
-    vscode.commands.registerCommand('tm1.openSubset', (node: Tm1TreeNode) => {
+    vscode.commands.registerCommand('tm1.openSubset', async (node: Tm1TreeNode) => {
       const dimName = node?.meta?.dimName as string | undefined;
       const subsetName = node?.meta?.subsetName as string | undefined;
       const isPrivate = !!node?.meta?.isPrivate;
@@ -90,6 +95,8 @@ export function registerDimensionCommands(ctx: ActivationContext): void {
       const hierName = node?.meta?.hierName as string | undefined;
       const cfg = getServerConfig(serverId as string);
       if (!cfg) { return; }
+      if (await isGoneFromServer(cfg, { kind: 'subset', dim: dimName, hier: hierName, subset: subsetName, isPrivate },
+        () => treeDataProvider.refreshCategory(serverId, 'Dimensions'))) { return; }
       void openDimensionBrowser(dimName, cfg, {
         mode: 'standalone',
         multiSelect: false,
@@ -158,7 +165,7 @@ export function registerDimensionCommands(ctx: ActivationContext): void {
         title: vscode.l10n.t('New hierarchy in dimension "{0}"', dimName),
         prompt: vscode.l10n.t('Hierarchy name'),
         placeHolder: vscode.l10n.t('e.g. ByBrand'),
-        validateInput: (v) => (v.trim().length > 0 ? undefined : vscode.l10n.t('Name must not be empty')),
+        validateInput: nameCharError,
       });
       const hierName = input?.trim();
       if (!hierName) { return; }

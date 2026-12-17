@@ -10,6 +10,7 @@
 import * as vscode from 'vscode';
 import { createDraftStore, type DraftMemento } from '../../utils/draftStore';
 import { errMsg } from '../../utils/errMsg';
+import { fmtDateTime } from '../../utils/displayFormat';
 
 export interface RuleDraft { rulesText: string }
 
@@ -68,7 +69,7 @@ export async function offerRuleDraftRecovery(
   const DISCARD = vscode.l10n.t('Discard');
   const answer = await vscode.window.showWarningMessage(
     vscode.l10n.t('The rules of "{0}" have unsaved changes from {1}. Restore them?',
-      cubeName, new Date(draft.savedAt).toLocaleString()),
+      cubeName, fmtDateTime(draft.savedAt)),
     { modal: true },
     RESTORE, DISCARD,
   );

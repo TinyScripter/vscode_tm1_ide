@@ -11,28 +11,11 @@
  *
  * File export (.pro / git) is covered separately in exportPasswordRedaction.test.ts.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as vscode from 'vscode';
-
-vi.mock('../tm1Rest/client', () => ({ apiRequest: vi.fn(), assertOk: vi.fn() }));
-vi.mock('../tm1Rest/processApi', () => ({
-  getProcess: vi.fn().mockResolvedValue({
-    Name: 'P_ODBC',
-    DataSource: { Type: 'ODBC', password: 'RiJ2bGVzc2VjcmV0Y2lwaGVydGV4dHZhbHVlPT0xMjM0' },
-    Variables: [],
-  }),
-  listProcesses: vi.fn(),
-  deployProcess: vi.fn(),
-}));
-vi.mock('../tm1Client', () => ({ deployProcess: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../commands/processEditor/pickDeployTarget', () => ({ pickDeployTarget: vi.fn() }));
-
+import { describe, it, expect } from 'vitest';
 import { redactTemplatePassword } from '../processTemplates/templatePasswordGuard';
 import { ProcessTemplateStorage } from '../processTemplates/processTemplateStorage';
 import { serializeBundle } from '../processTemplates/processTemplateIo';
 import { saveDraft, loadDraft } from '../commands/processEditor/draftStore';
-import { deployCommand } from '../commands/processEditor/deploy';
-import { getProcess } from '../tm1Rest/processApi';
 import type { ProcessTemplate } from '../processTemplates/processTemplateTypes';
 import type { DraftMemento } from '../utils/draftStore';
 
@@ -169,43 +152,5 @@ describe('process editor drafts', () => {
     await saveDraft(memento, KEY, mine, 1_700_000_000_000);
 
     expect((mine.dataSource as Record<string, unknown>).password).toBe('typed-plaintext');
-  });
-});
-
-describe('deployCommand', () => {
-  const CFG = {
-    serverUrl: 'http://tm1:8001',
-    username: 'admin',
-    password: 'p',
-    rejectUnauthorized: false,
-    authType: 'Basic' as const,
-  };
-
-  beforeEach(() => {
-    (vscode.window as unknown as Record<string, unknown>).activeTextEditor = {
-      document: {
-        fileName: '/tmp/P_ODBC.ti',
-        getText: () => "sText = 'x';",
-      },
-    };
-    // The output channel is module-cached on first use, so clearing
-    // createOutputChannel would drop the only handle to its appendLine spy.
-    (getProcess as unknown as ReturnType<typeof vi.fn>).mockClear();
-  });
-
-  it('does not read the process back from the server just to log it', async () => {
-    await deployCommand(CFG as never);
-    expect(getProcess).not.toHaveBeenCalled();
-  });
-
-  it('logs no password to the output channel', async () => {
-    await deployCommand(CFG as never);
-
-    const channels = (vscode.window.createOutputChannel as unknown as ReturnType<typeof vi.fn>).mock.results;
-    const logged = channels
-      .flatMap(r => (r.value.appendLine as ReturnType<typeof vi.fn>).mock.calls)
-      .map(c => String(c[0]))
-      .join('\n');
-    expect(logged).not.toContain(CIPHER);
   });
 });

@@ -77,9 +77,11 @@ describe('processPusher', () => {
 
   it('throws a 412 Tm1HttpError on a stale ETag', async () => {
     mockApi.mockResolvedValueOnce({ statusCode: 412, body: '{"error":{"code":"278","message":""}}' } as any);
+    // The process still exists, so the 412 is a real conflict, not a deletion.
+    mockApi.mockResolvedValueOnce({ statusCode: 200, body: '{"Name":"NewProc"}' } as any);
 
     await expect(pushProcess(makeProcess(), CFG, 'W/"old"')).rejects.toMatchObject({ statusCode: 412 });
-    expect(mockApi).toHaveBeenCalledTimes(1);
+    expect(mockApi).toHaveBeenCalledTimes(2);
   });
 
   it('sends a remembered ETag as If-Match and returns the new one', async () => {

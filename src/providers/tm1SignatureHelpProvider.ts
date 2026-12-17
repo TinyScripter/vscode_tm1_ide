@@ -12,30 +12,9 @@ export class Tm1SignatureHelpProvider implements vscode.SignatureHelpProvider {
     const lineText = document.lineAt(position.line).text;
     const textBefore = lineText.substring(0, position.character);
 
-    let depth = 0;
-    let parenPos = -1;
-    for (let i = textBefore.length - 1; i >= 0; i--) {
-      if (textBefore[i] === ')') { depth++; }
-      else if (textBefore[i] === '(') {
-        if (depth === 0) { parenPos = i; break; }
-        depth--;
-      }
-    }
-    if (parenPos <= 0) { return undefined; }
-
-    const before = textBefore.substring(0, parenPos);
-    const nameMatch = before.match(/([a-zA-Z_]\w*)$/);
-    if (!nameMatch) { return undefined; }
-    const funcName = nameMatch[1];
-
-    const argsText = textBefore.substring(parenPos + 1);
-    let commaCount = 0;
-    let argDepth = 0;
-    for (const ch of argsText) {
-      if (ch === '(') { argDepth++; }
-      else if (ch === ')') { argDepth--; }
-      else if (ch === ',' && argDepth === 0) { commaCount++; }
-    }
+    const call = innermostCall(textBefore);
+    if (!call) { return undefined; }
+    const { name: funcName, commas: commaCount } = call;
 
     const knownSig = KNOWN_SIGNATURES.get(funcName.toLowerCase());
     if (!knownSig) { return undefined; }
@@ -58,4 +37,32 @@ export class Tm1SignatureHelpProvider implements vscode.SignatureHelpProvider {
     help.activeParameter = Math.min(commaCount, knownSig.params.length - 1);
     return help;
   }
+}
+
+/**
+ * The open call the cursor sits in, read forward through the line: quotes
+ * (with the doubled `''` escape) hide parens and commas, and a `#` outside a
+ * string ends the code (E2E x-F3, x-F4). Reading backward lost the string state.
+ */
+export function innermostCall(textBefore: string): { name: string; commas: number } | undefined {
+  const stack: Array<{ name: string; commas: number }> = [];
+  let inString = false;
+  for (let i = 0; i < textBefore.length; i++) {
+    const ch = textBefore[i];
+    if (inString) {
+      if (ch === "'") {
+        if (textBefore[i + 1] === "'") { i++; } else { inString = false; }
+      }
+      continue;
+    }
+    if (ch === "'") { inString = true; }
+    else if (ch === '#') { return undefined; }
+    else if (ch === '(') {
+      // An anonymous paren keeps its slot so its `)` pops the right frame.
+      stack.push({ name: /([a-zA-Z_]\w*)\s*$/.exec(textBefore.slice(0, i))?.[1] ?? '', commas: 0 });
+    } else if (ch === ')') { stack.pop(); }
+    else if (ch === ',' && stack.length) { stack[stack.length - 1].commas++; }
+  }
+  const top = stack[stack.length - 1];
+  return top?.name ? top : undefined;
 }

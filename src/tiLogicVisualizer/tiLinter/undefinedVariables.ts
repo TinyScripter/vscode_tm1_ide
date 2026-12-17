@@ -38,9 +38,9 @@ export function findUndefinedVariables(
     const result = parseTiCode(code);
     if (!result.ok) { continue; }
 
-    for (const [lower, line1Based] of collectReadsWithLines(result.ast)) {
+    for (const [lower, read] of collectReadsWithLines(result.ast)) {
       if (!firstRead.has(lower)) {
-        firstRead.set(lower, { section, line: Math.max(0, line1Based - 1) });
+        firstRead.set(lower, { section, line: Math.max(0, read.line - 1) });
       }
     }
     for (const a of collectAssignedVariables(result.ast)) {

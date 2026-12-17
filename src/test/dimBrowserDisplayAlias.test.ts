@@ -54,7 +54,7 @@ describe('The display alias', () => {
   let schichten: (FilterLayer | null)[];
   let aliasse: string[];
   const stummel = () => ({
-    setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+    setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
     applyLayer: (l: FilterLayer) => { schichten.push(l); },
     previewLayer: (l: FilterLayer | null) => { schichten.push(l); },
     setAlias: (a: string) => { aliasse.push(a); },

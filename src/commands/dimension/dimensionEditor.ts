@@ -5,6 +5,7 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
 import * as vscode from 'vscode';
+import { notifyDimensionChanged } from './dimensionBrowser';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { identityTag } from '../../tm1Rest/transport/session';
 import { DimensionApi } from '../../tm1Rest/dimensionApi';
@@ -23,7 +24,7 @@ import type { UsageRef } from '../../usageCheck/elementUsage';
 import { getOrBuildIndex } from '../../references/referenceIndexService';
 import { CubeViewerManager } from '../cubeViewer/manager';
 import { getDimensionEditorHtml } from './dimensionEditorWebview';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import type {
   HostToWebview,
   WebviewToHost,
@@ -38,10 +39,11 @@ import {
   clearDimensionDraft, dimensionDraftKey, draftFitsStore, loadDimensionDraft, saveDimensionDraft,
   type DimensionDraft,
 } from './dimensionDraftStore';
-import { validateDimName } from '../../dimensionEditor/dimNameValidation';
+import { validateObjectName } from '../../utils/objectNameMessage';
 import { fetchNames, invalidateCache } from '../../providers/fetchNames';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 import { postTo } from '../../webviews/typedPost';
+import { fmtDateTime } from '../../utils/displayFormat';
 
 function post(panel: vscode.WebviewPanel, msg: HostToWebview): void {
   postTo<HostToWebview>(panel.webview, msg);
@@ -63,7 +65,7 @@ async function offerParkedDraft(
 
   const restore = vscode.l10n.t('Restore');
   const discard = vscode.l10n.t('Discard');
-  const when = new Date(parked.savedAt).toLocaleString();
+  const when = fmtDateTime(parked.savedAt);
   const pick = await vscode.window.showWarningMessage(
     vscode.l10n.t(
       'Dimension "{0}" has unsaved changes from {1} (hierarchy "{2}"). Restore them?',
@@ -127,8 +129,12 @@ const dimEditorTable: DispatchTable<WebviewToHost, DimEditorCtx> = {
       const defaultHier = (hierName && hierarchies.indexOf(hierName) >= 0)
         ? hierName
         : (hierarchies[0] ?? dimName);
-      const snap = await api.fetchSnapshot(dimName, [defaultHier]);
-      const attrExists = await attrCubeExists(dimName, config);
+      // The list was just read, and the attribute cube probe does not depend on
+      // the snapshot: two round trips less on open.
+      const [snap, attrExists] = await Promise.all([
+        api.fetchSnapshot(dimName, [defaultHier], hierarchies),
+        attrCubeExists(dimName, config),
+      ]);
       const draft = buildDraftPayload(snap, defaultHier, config.serverUrl, attrExists);
       // Deliver the loaded hierarchy's default element afterwards. Deliberately
       // AFTER `initData`, so a slow control-cube read does not hold up the
@@ -281,6 +287,7 @@ const dimEditorTable: DispatchTable<WebviewToHost, DimEditorCtx> = {
         }
         ctx.setDraftTooLarge(false);
       }
+      if (result.serverMayHaveChanged) { notifyDimensionChanged(config, dimName, activeHier); }
       if (result.ok) {
         const snap = await api.fetchSnapshot(dimName, [activeHier]);
         post(panel, { type: 'initData', state: buildDraftPayload(snap, activeHier, config.serverUrl) });
@@ -304,7 +311,7 @@ const dimEditorTable: DispatchTable<WebviewToHost, DimEditorCtx> = {
         prompt: vscode.l10n.t('Name of the new dimension (copy of "{0}")', dimName),
         placeHolder: vscode.l10n.t('e.g. Year'),
         ignoreFocusOut: true,
-        validateInput: (val: string) => validateDimName(val, existing),
+        validateInput: (val: string) => validateObjectName('dimension', val, existing),
       });
       if (raw === undefined) { return; }
       const newName = raw.trim();
@@ -434,7 +441,7 @@ export class DimensionEditorManager {
       return;
     }
 
-    const serverLabel = formatServerLabel(config.serverUrl, getServerNameByUrl);
+    const serverLabel = formatServerLabel(config);
     const panelTitle = serverLabel ? `${serverLabel} : Dim: ${dimName}` : `Dim: ${dimName}`;
     const panel = vscode.window.createWebviewPanel(
       'tm1DimensionEditor',

@@ -3,43 +3,39 @@ import { validateTestName } from '../../../commands/tiTest/promptPure';
 
 describe('validateTestName', () => {
   it('rejects undefined as empty', () => {
-    expect(validateTestName(undefined, [])).toBe('Name must not be empty.');
+    expect(validateTestName(undefined, [])).toBe('empty');
   });
 
   it('rejects empty string', () => {
-    expect(validateTestName('', [])).toBe('Name must not be empty.');
+    expect(validateTestName('', [])).toBe('empty');
   });
 
   it('rejects whitespace-only as empty (after trim)', () => {
-    expect(validateTestName('   ', [])).toBe('Name must not be empty.');
+    expect(validateTestName('   ', [])).toBe('empty');
   });
 
   it('rejects forward slash', () => {
-    expect(validateTestName('a/b', [])).toBe('Slash/backslash not allowed.');
+    expect(validateTestName('a/b', [])).toBe('slash');
   });
 
   it('rejects backslash', () => {
-    expect(validateTestName('a\\b', [])).toBe('Slash/backslash not allowed.');
+    expect(validateTestName('a\\b', [])).toBe('slash');
   });
 
   it('rejects single dot', () => {
-    expect(validateTestName('.', [])).toBe('Invalid name.');
+    expect(validateTestName('.', [])).toBe('dots');
   });
 
   it('rejects double dot', () => {
-    expect(validateTestName('..', [])).toBe('Invalid name.');
+    expect(validateTestName('..', [])).toBe('dots');
   });
 
   it('rejects exact duplicate sibling', () => {
-    expect(validateTestName('MyTest', ['Other', 'MyTest'])).toBe(
-      'Test "MyTest" already exists in this folder.',
-    );
+    expect(validateTestName('MyTest', ['Other', 'MyTest'])).toBe('exists');
   });
 
   it('rejects duplicate case-insensitively', () => {
-    expect(validateTestName('mytest', ['MyTest'])).toBe(
-      'Test "mytest" already exists in this folder.',
-    );
+    expect(validateTestName('mytest', ['MyTest'])).toBe('exists');
   });
 
   it('accepts unique name', () => {
@@ -52,5 +48,13 @@ describe('validateTestName', () => {
 
   it('accepts unique name against empty siblings list', () => {
     expect(validateTestName('Anything', [])).toBeUndefined();
+  });
+  it('refuses what Windows forbids in a folder name', () => {
+    expect(validateTestName('a:b', [])).toBe('chars');
+    expect(validateTestName('a?b', [])).toBe('chars');
+    expect(validateTestName('name.', [])).toBe('trailing');
+    expect(validateTestName('CON', [])).toBe('reserved');
+    expect(validateTestName('nul.txt', [])).toBe('reserved');
+    expect(validateTestName('console', [])).toBeUndefined();
   });
 });

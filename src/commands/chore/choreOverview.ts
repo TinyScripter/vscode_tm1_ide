@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { listChores } from '../../tm1Rest/choreApi';
 import { fetchChoreRunStats } from '../../tm1Rest/runStatsApi';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { getChoreOverviewHtml } from './choreOverviewWebview';
 import type { HostToWebview as ChoreOverviewToWebview, WebviewToHost as ChoreOverviewToHost } from '../../webviewClient/choreOverview/protocol';
 import { rememberColumnWidths } from '../../webviews/columnWidthStore';
@@ -48,7 +48,7 @@ export class ChoreOverviewManager {
     const existing = this.panels.get(key);
     if (existing) { existing.reveal(); await this._load(existing, config); return; }
 
-    const serverLabel = formatServerLabel(config.serverUrl, getServerNameByUrl) ?? config.serverUrl;
+    const serverLabel = formatServerLabel(config) ?? config.serverUrl;
     const panel = vscode.window.createWebviewPanel(
       'tm1ChoreOverview',
       vscode.l10n.t('Chore Overview — {0}', serverLabel),

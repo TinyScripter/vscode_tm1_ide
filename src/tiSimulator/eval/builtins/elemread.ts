@@ -18,6 +18,14 @@ function findElem(elems: Elems, name: string): DimElement | undefined {
   return elems?.find((e) => lc(e.name) === l);
 }
 /** Elements listing `child` among their direct components (reverse edge). */
+/** Weight of the edge parent → child; 0 when `child` is no direct child. Fixtures
+ *  captured before edge weights were recorded carry none — then 1. */
+function edgeWeight(parent: DimElement | undefined, child: string): number {
+  const want = lc(child);
+  const idx = (parent?.children ?? []).findIndex((c) => lc(c) === want);
+  return idx < 0 ? 0 : (parent?.weights?.[idx] ?? 1);
+}
+
 function parentsOf(elems: DimElement[], child: string): DimElement[] {
   const l = lc(child);
   return elems.filter((e) => (e.children ?? []).some((c) => lc(c) === l));
@@ -135,8 +143,7 @@ export const ELEM_READ_BUILTINS: Builtin[] = [
     invoke: (a, fx) => {
       expectArity('ElementWeight', a, 3, 4);
       const e = findElem(fx?.dimensions.get(asString(a[0])), asString(a[a.length - 2]));
-      const child = lc(asString(a[a.length - 1]));
-      return (e?.children ?? []).some((c) => lc(c) === child) ? 1 : 0;
+      return edgeWeight(e, asString(a[a.length - 1]));
     },
   },
   // `ElementAttr*` carry the hierarchy as the SECOND parameter, and as a
@@ -207,20 +214,20 @@ export const ELEM_READ_BUILTINS: Builtin[] = [
     name: 'ELWEIGHT',
     invoke: (a, fx) => {
       expectArity('ELWEIGHT', a, 3);
-      const e = findElem(fx?.dimensions.get(asString(a[0])), asString(a[1]));
-      const child = lc(asString(a[2]));
-      return (e?.children ?? []).some((c) => lc(c) === child) ? 1 : 0;
+      // ELWEIGHT(dim, parent, child) — the edge weight, 0 when `child` is no direct child.
+      return edgeWeight(findElem(fx?.dimensions.get(asString(a[0])), asString(a[1])), asString(a[2]));
     },
   },
   // ELISANC is already provided by the existing `ElIsAnc` builtin (same lowercase
   // key) — not re-declared here to avoid overriding it with a different arg order.
   {
-    // ELISPAR(dim, element, parent) → is `parent` a direct parent of `element`?
+    // ELISPAR(dim, parent, element) → is `parent` a direct parent of `element`?
+    // TM1 reads the parent FIRST: ELISPAR(d,'Tot','M1') = 1 (live, E2E 615).
     name: 'ELISPAR',
     invoke: (a, fx) => {
       expectArity('ELISPAR', a, 3);
-      const p = findElem(fx?.dimensions.get(asString(a[0])), asString(a[2]));
-      const el = lc(asString(a[1]));
+      const p = findElem(fx?.dimensions.get(asString(a[0])), asString(a[1]));
+      const el = lc(asString(a[2]));
       return (p?.children ?? []).some((c) => lc(c) === el) ? 1 : 0;
     },
   },

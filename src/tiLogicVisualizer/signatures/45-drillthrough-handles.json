@@ -6,7 +6,7 @@
       {
         "name": "ReturnViewHandle",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           {
             "name": "CubeName",

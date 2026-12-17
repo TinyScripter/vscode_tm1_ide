@@ -2,7 +2,9 @@ import type { Change } from './model';
 import type { CommitPlan } from './commitPlanner';
 import type { DimensionApi } from '../tm1Rest/dimensionApi';
 import type { CommitResult } from './restCreateCommitter';
-import { errMsg } from '../utils/errMsg';
+import { errMsg, rawErrMsg } from '../utils/errMsg';
+
+const ADD_ELEMENTS_LABEL = 'addElements';
 
 /**
  * Groups changes by their hierarchy, in the order of the first
@@ -45,7 +47,11 @@ export async function commitChanges(
     if (aborted) { skipped++; return; }
     try { await fn(); serverMayHaveChanged = true; }
     catch (err) {
-      errors.push({ message: `${label}: ${errMsg(err)}` });
+      // The element step reads as a sentence; TM1's own text is the useful part, not our call name.
+      const text = label === ADD_ELEMENTS_LABEL
+        ? `Element(s) could not be added: ${errMsg(err).replace(/^createElements\(\d+\):\s*(HTTP \d+:\s*)?/, '')}`
+        : `${label}: ${errMsg(err)}`;
+      errors.push({ message: text });
       aborted = true;
     }
   };
@@ -65,7 +71,25 @@ export async function commitChanges(
   // and they were missing in the alternate hierarchy. TM1 acknowledges that with 201, so the
   // error only shows up the next time the editor is opened.
   for (const [hier, group] of groupByHier(addEls)) {
-    await run('addElements', () => api.createElements(hier, group.map((c) => ({ name: c.name, type: c.type }))));
+    await run(ADD_ELEMENTS_LABEL, async () => {
+      const els = group.map((c) => ({ name: c.name, type: c.type }));
+      try {
+        await api.createElements(hier, els);
+      } catch (err) {
+        // Someone else may have created an element since the editor loaded (E2E w-conc-O1).
+        // Only then look each one up (a bulk add of thousands stays one request): the
+        // same type means only its edges are new; another type is a real conflict.
+        // The lookup runs after the failed POST, so whatever of the batch TM1 did
+        // create shows up as existing with the same type and is not sent again.
+        if (!/already exists/i.test(rawErrMsg(err))) { throw err; }
+        const types = await Promise.all(els.map((c) => api.existingElementType(hier, c.name)));
+        const clash = els.filter((c, i) => types[i] !== undefined && types[i] !== c.type);
+        if (clash.length) {
+          throw new Error(clash.map((c) => `"${c.name}" already exists with another type`).join('; '));
+        }
+        await api.createElements(hier, els.filter((_, i) => types[i] === undefined));
+      }
+    });
   }
   // 2. batched edge adds (must run before the ordered loop: reorderComponents
   // deletes+re-adds ALL of a parent's children, including brand-new ones added

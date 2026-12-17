@@ -135,10 +135,13 @@ export function lintAllSections(
         if (dsVarNamesLower.has(readLower)) { continue; }
         if (KNOWN_SIGNATURES_LOWER.has(readLower)) { continue; }
         if (TI_SYSTEM_VARIABLES.has(readLower)) { continue; }
-        const original = code.match(new RegExp(`\\b${readLower}\\b`, 'i'))?.[0] ?? readLower;
+        // Spelling of the first real read; a whole-section regex per undefined
+        // name was quadratic (48k lines with ~6k names: 2 s per lint pass).
+        const read = readLines.get(readLower);
+        const original = read?.name ?? readLower;
         undefDiags.push({
           ruleId: 'undefined-variable',
-          line: readLines.get(readLower) ?? 1,
+          line: read?.line ?? 1,
           message: `[undefined-variable] ${vscode.l10n.t('Variable "{0}" is not defined (no parameter, no datasource variable, no assignment in the code)', original)}`,
           severity: 'error',
         });
@@ -168,9 +171,7 @@ export function lintAllSections(
     const hierarchyDiags: import('../../tiLogicVisualizer/lintTypes').LintDiagnose[] =
       hierarchyMixed.modernCount === 0 ? [] : censusHierarchyStyle(code).legacy.map(hit => {
         const sample = hierarchyMixed.modernSample ?? '';
-        const message = hit.kind === 'legacy-name'
-          ? vscode.l10n.t('{0}() cannot name a hierarchy and always uses the default one, while this process names a hierarchy elsewhere ({1}()) — use {2}() here.', hit.name, sample, hit.modern)
-          : vscode.l10n.t('{0}() is called without the hierarchy argument and falls back to the default hierarchy, while this process names a hierarchy elsewhere ({1}()).', hit.name, sample);
+        const message = vscode.l10n.t('{0}() cannot name a hierarchy and always uses the default one, while this process names a hierarchy elsewhere ({1}()) — use {2}() here.', hit.name, sample, hit.modern);
         return {
           ruleId: 'hierarchy-style-mixed' as const,
           line: hit.line + 1,

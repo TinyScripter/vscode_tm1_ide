@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { getServerConfig } from '../../serverState/state';
 import { fetchNamesOrThrow } from '../../providers/fetchNames';
-import { deleteProcess } from '../../tm1Rest/processApi';
+import { deleteProcesses } from '../../tm1Rest/processApi';
 import { setBedrockInstalled } from '../../bedrock/bedrockStateCache';
 import { errMsg } from '../../utils/errMsg';
 
@@ -33,16 +33,15 @@ export async function uninstallBedrock(node?: { meta?: { serverId?: string } }):
   try { await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Uninstall Bedrock'), cancellable: false },
     async progress => {
-      let done = 0;
-      let succeeded = 0;
-      let firstError: string | undefined;
-      for (const name of bedrock) {
-        try { await deleteProcess(cfg, name); succeeded++; }
-        // Skip — process may have dependencies; the first reason is reported below.
-        catch (err) { firstError ??= `${name}: ${errMsg(err)}`; }
-        done++;
-        progress.report({ message: `${done}/${bedrock.length}: ${name}`, increment: 100 / bedrock.length });
-      }
+      let reported = 0;
+      const errors = await deleteProcesses(cfg, bedrock, done => {
+        progress.report({ message: `${done}/${bedrock.length}`, increment: (100 * (done - reported)) / bedrock.length });
+        reported = done;
+      });
+      const succeeded = errors.filter(e => e === undefined).length;
+      // A process may have dependencies: it stays, and the first reason is reported below.
+      const i = errors.findIndex(e => e !== undefined);
+      const firstError = i < 0 ? undefined : `${bedrock[i]}: ${errMsg(errors[i])}`;
       const summary = vscode.l10n.t('Bedrock uninstalled ({0}/{1}).', succeeded, bedrock.length);
       if (firstError === undefined) {
         setBedrockInstalled(serverId, false);

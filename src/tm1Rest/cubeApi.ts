@@ -1,11 +1,12 @@
 import { apiRequest, assertOk } from './client';
 import type { Tm1Config } from './transport/types';
-import { parseODataValueBody, parseJsonSafe, parseBody, odataErrorMessage } from './parseRest';
+import { parseODataValueBody, parseJsonSafe, parseBody, odataErrorMessage, etagOf } from './parseRest';
 import type { ODataError } from './odataTypes';
 import { fetchAllPages } from './odataPaging';
 import { buildReorderBody, classifyReorderError } from './reorderDimsPure';
 import { encodeODataKey, escapeODataKey } from '../utils/odataKey';
 import { isOk } from './httpError';
+import { ERR_CONTEXT } from '../utils/errContext';
 
 export interface Tm1CubeSummary {
   Name: string;
@@ -170,25 +171,49 @@ export async function cubeHasRules(cfg: Tm1Config, cubeName: string): Promise<bo
   return hits.length > 0;
 }
 
-/** PATCH /Cubes('<name>') with `{Rules: <text>}`. */
+/**
+ * PATCH /Cubes('<name>') with `{Rules: <text>}`. With `ifMatch` a stale ETag
+ * ends in HTTP 412 and nothing is written; without it the transport sends `*`.
+ * Returns the cube's new ETag (the PATCH answer carries it, v11 + v12).
+ */
 export async function updateCubeRules(
   cfg: Tm1Config,
   cubeName: string,
   rules: string,
-  errorMsg = 'Rules could not be saved',
-): Promise<void> {
+  errorMsg: string = ERR_CONTEXT.rulesSave,
+  ifMatch?: string,
+): Promise<string | undefined> {
   const body = JSON.stringify({ Rules: rules });
   // No request timeout (0 disables it): compiling/saving rules on large cubes
   // can take well beyond the default 30s, and a timeout here aborts a valid save.
-  const res = await apiRequest('PATCH', `Cubes('${enc(cubeName)}')`, body, 0, cfg);
+  const res = await apiRequest('PATCH', `Cubes('${enc(cubeName)}')`, body, 0, cfg,
+    ifMatch ? { 'If-Match': ifMatch } : undefined);
   assertOk(res, errorMsg);
+  return etagOf(res.body);
+}
+
+/**
+ * Rules text and the cube's ETag from ONE read, so the ETag belongs to exactly
+ * this text. A rules save does move the ETag; a cell write or a new element
+ * does not (measured v11.8 + v12, 2026-12-12), so it guards the rules only.
+ */
+export async function getCubeRulesWithEtag(
+  cfg: Tm1Config,
+  cubeName: string,
+): Promise<{ rules: string; etag?: string }> {
+  const res = await apiRequest('GET', `Cubes('${enc(cubeName)}')?$select=Name,Rules`, undefined, undefined, cfg);
+  assertOk(res);
+  // Strict, as in getCubeRules: a garbled body must not read as "no rules".
+  const parsed = parseBody<{ Rules?: string | null; '@odata.etag'?: unknown }>(res);
+  const tag = parsed['@odata.etag'];
+  return { rules: typeof parsed.Rules === 'string' ? parsed.Rules : '', etag: typeof tag === 'string' ? tag : undefined };
 }
 
 /** POST /Cubes — create a cube. Body must be the full payload. */
 export async function createCube(
   cfg: Tm1Config,
   body: string | Record<string, any>,
-  errorMsg = 'Cube could not be created',
+  errorMsg: string = ERR_CONTEXT.cubeCreate,
 ): Promise<void> {
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
   const res = await apiRequest('POST', 'Cubes', payload, undefined, cfg);
@@ -249,7 +274,7 @@ export async function updateView(
   body: Record<string, any> | string,
   isPrivate = false,
   timeoutMs?: number,
-  errorMsg = 'View could not be updated',
+  errorMsg: string = ERR_CONTEXT.viewUpdate,
 ): Promise<void> {
   const collection = isPrivate ? 'PrivateViews' : 'Views';
   const url = `Cubes('${enc(cubeName)}')/${collection}('${enc(viewName)}')`;
@@ -271,7 +296,7 @@ export async function createView(
   body: Record<string, any> | string,
   isPrivate = false,
   timeoutMs?: number,
-  errorMsg = 'View could not be created',
+  errorMsg: string = ERR_CONTEXT.viewCreate,
 ): Promise<void> {
   const collection = isPrivate ? 'PrivateViews' : 'Views';
   const url = `Cubes('${enc(cubeName)}')/${collection}`;
@@ -287,7 +312,7 @@ export async function deleteView(
   viewName: string,
   isPrivate = false,
   timeoutMs?: number,
-  errorMsg = 'View could not be deleted',
+  errorMsg: string = ERR_CONTEXT.viewDelete,
 ): Promise<void> {
   const collection = isPrivate ? 'PrivateViews' : 'Views';
   const url = `Cubes('${enc(cubeName)}')/${collection}('${enc(viewName)}')`;

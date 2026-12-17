@@ -24,6 +24,7 @@ import { rememberColumnWidths } from '../../webviews/columnWidthStore';
 import { MDX_HISTORY_KEY } from '../../serverState/stateKeys';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 import { postTo } from '../../webviews/typedPost';
+import { fmtNumber } from '../../utils/displayFormat';
 
 /** Built on `utils/keyedStore` — the context arrives on open.
  *  The key lives in `serverState/stateKeys.ts`, so that
@@ -201,7 +202,7 @@ export class MdxRunnerManager {
           return;
         }
         const action = await vscode.window.showWarningMessage(
-          vscode.l10n.t('Result has {0} cells (limit {1}). Load in full?', out.cellCount.toLocaleString(), out.limit.toLocaleString()),
+          vscode.l10n.t('Result has {0} cells (limit {1}). Load in full?', fmtNumber(out.cellCount), fmtNumber(out.limit)),
           { modal: true },
           vscode.l10n.t('Load'),
           vscode.l10n.t('Cancel'),
@@ -226,7 +227,7 @@ export class MdxRunnerManager {
           await handleMdxMessage({ type: 'abort', cellsetId: out.cellsetId }, deps);
           const msg: MdxOutMessage = {
             type: 'result', ok: false,
-            error: { code: 'aborted', message: vscode.l10n.t('Aborted — result would have had {0} cells.', out.cellCount.toLocaleString()) },
+            error: { code: 'aborted', message: vscode.l10n.t('Aborted — result would have had {0} cells.', fmtNumber(out.cellCount)) },
           };
           postTo<HostToWebview>(panel.webview, msg);
         }

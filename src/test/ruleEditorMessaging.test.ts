@@ -4,18 +4,23 @@ import * as vscode from 'vscode';
 vi.mock('../tm1Client', () => ({ apiRequest: vi.fn(), assertOk: vi.fn() }));
 // tm1Rest/ modules import tm1Rest/client directly; same doubles there (docs/architecture/import-rules.md).
 vi.mock('../tm1Rest/client', async () => await import('../tm1Client'));
-vi.mock('../tm1Rest/cubeApi', () => ({
-  getCubeRules: vi.fn(),
-  updateCubeRules: vi.fn(),
-  getCubeDimensionNames: vi.fn(),
-  listCubes: vi.fn(),
-}));
+vi.mock('../tm1Rest/cubeApi', () => {
+  const getCubeRules = vi.fn();
+  return {
+    getCubeRules,
+    // The editor loads text and ETag in one read; the tests set the text via getCubeRules.
+    getCubeRulesWithEtag: vi.fn(async (cfg: unknown, cube: string) => ({ rules: await getCubeRules(cfg, cube), etag: 'E1' })),
+    updateCubeRules: vi.fn(),
+    getCubeDimensionNames: vi.fn(),
+    listCubes: vi.fn(),
+  };
+});
 vi.mock('../commands/rule/ruleEditorMonacoWebview', () => ({ getRuleEditorMonacoHtml: vi.fn(() => '<html></html>') }));
 vi.mock('../tiLogicVisualizer/rulesLinter', () => ({
   lintRules: vi.fn(() => []),
   lintRulesServer: vi.fn().mockResolvedValue([]),
 }));
-vi.mock('../providers/fetchNames', () => ({ fetchNames: vi.fn() }));
+vi.mock('../providers/fetchNames', () => ({ fetchNames: vi.fn(), onNamesChanged: vi.fn(() => () => {}) }));
 vi.mock('../elementQualifier/qualifyElements', () => ({ qualifyElements: vi.fn() }));
 vi.mock('../elementQualifier/cubeElementIndex', () => ({
   buildCubeElementIndex: vi.fn(),
@@ -33,7 +38,8 @@ vi.mock('../commands/git/mirror', () => ({
 vi.mock('../tm1Rest/rulesCompile', () => ({ checkRules: vi.fn().mockResolvedValue([]) }));
 
 import { RuleEditorManager } from '../commands/rule/ruleEditor';
-import { getCubeRules, updateCubeRules, getCubeDimensionNames } from '../tm1Rest/cubeApi';
+import { getCubeRules, getCubeRulesWithEtag, updateCubeRules, getCubeDimensionNames } from '../tm1Rest/cubeApi';
+import { Tm1HttpError } from '../tm1Rest/httpError';
 import { lintRules, lintRulesServer } from '../tiLogicVisualizer/rulesLinter';
 import { fetchNames } from '../providers/fetchNames';
 import { qualifyElements } from '../elementQualifier/qualifyElements';
@@ -207,5 +213,65 @@ describe('RuleEditorManager.disposePanelForCube', () => {
     const p = await openFor('Sales', 'http://srv-a:8000');
     RuleEditorManager.disposePanelForCube('Sales', '');
     expect(p.dispose).not.toHaveBeenCalled();
+  });
+});
+
+// E2E w-conc-F1 (2026-12-12): saving overwrote rules someone else had saved
+// meanwhile, and re-opening showed the old text. The save now carries the
+// cube's ETag; a 412 opens the merge dialog in the webview.
+describe('RuleEditorManager — save guard against a foreign save', () => {
+  const stale = () => new Tm1HttpError('HTTP 412: precondition failed', 412);
+  const rulesWithEtag = vi.mocked(getCubeRulesWithEtag);
+
+  it('saves with the ETag it loaded, then with the one each save returned — no dialog', async () => {
+    vi.mocked(updateCubeRules).mockResolvedValueOnce('E2').mockResolvedValueOnce('E3');
+    const { panel, route } = await setup();
+    await route({ type: 'save', rulesText: 'A' });
+    await route({ type: 'save', rulesText: 'B' });
+    expect(vi.mocked(updateCubeRules).mock.calls.map(c => c[4])).toEqual(['E1', 'E2']);
+    expect(posted(panel).filter((m: { type: string }) => m.type === 'conflictOpen')).toEqual([]);
+  });
+
+  it('a 412 whose server text is still the loaded one only moved the ETag: saved again at once', async () => {
+    vi.mocked(updateCubeRules).mockRejectedValueOnce(stale()).mockResolvedValueOnce('E3');
+    const { panel, route } = await setup();
+    rulesWithEtag.mockResolvedValueOnce({ rules: 'RULES', etag: 'E2' });
+    await route({ type: 'save', rulesText: 'MINE' });
+    expect(vi.mocked(updateCubeRules).mock.calls.map(c => c[4])).toEqual(['E1', 'E2']);
+    expect(posted(panel)).toContainEqual({ type: 'saveSuccess' });
+  });
+
+  it('a 412 over other text opens the merge dialog and writes nothing; a save resolved against it goes through', async () => {
+    vi.mocked(updateCubeRules).mockRejectedValueOnce(stale()).mockResolvedValueOnce('E3');
+    const { panel, route } = await setup();
+    rulesWithEtag.mockResolvedValueOnce({ rules: 'THEIRS', etag: 'E2' });
+    await route({ type: 'save', rulesText: 'MINE' });
+    expect(posted(panel)).toContainEqual({ type: 'conflictOpen', cubeName: 'Sales', etag: 'E2', base: 'RULES', server: 'THEIRS' });
+    expect(posted(panel)).toContainEqual({ type: 'saveCancelled' });
+    expect(updateCubeRules).toHaveBeenCalledTimes(1);
+
+    await route({ type: 'save', rulesText: 'MERGED', resolvedEtag: 'E2' });
+    expect(vi.mocked(updateCubeRules).mock.calls[1][2]).toBe('MERGED');
+    expect(vi.mocked(updateCubeRules).mock.calls[1][4]).toBe('E2');
+    expect(posted(panel)).toContainEqual({ type: 'saveSuccess' });
+  });
+
+  it('re-open of a clean editor takes over the foreign save', async () => {
+    const { panel } = await setup();
+    rulesWithEtag.mockResolvedValueOnce({ rules: 'THEIRS', etag: 'E2' });
+    await RuleEditorManager.open('Sales', CONFIG);
+    expect(panel.reveal).toHaveBeenCalled();
+    // The re-check runs detached from open() (it may wait on an unanswered warning).
+    await vi.waitFor(() => expect(posted(panel)).toContainEqual(expect.objectContaining({ type: 'initData', rulesText: 'THEIRS' })));
+  });
+
+  it('re-open of an editor with unsaved work only tells, and offers the comparison', async () => {
+    const { panel, route } = await setup();
+    await route({ type: 'codeChanged', code: 'MINE' });
+    rulesWithEtag.mockResolvedValueOnce({ rules: 'THEIRS', etag: 'E2' });
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Show Changes' as never);
+    await RuleEditorManager.open('Sales', CONFIG);
+    await vi.waitFor(() => expect(posted(panel)).toContainEqual(expect.objectContaining({ type: 'conflictOpen', base: 'RULES', server: 'THEIRS' })));
+    expect(posted(panel)).not.toContainEqual(expect.objectContaining({ type: 'initData', rulesText: 'THEIRS' }));
   });
 });

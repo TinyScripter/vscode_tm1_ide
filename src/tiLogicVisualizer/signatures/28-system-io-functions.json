@@ -92,7 +92,7 @@
       "odbcoutput",
       {
         "name": "ODBCOutput",
-        "minParams": 3,
+        "minParams": 2,
         "maxParams": "__INFINITY__",
         "params": [
           {

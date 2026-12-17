@@ -462,7 +462,12 @@ function handleHost(msg: HostToWebview): void {
       renderAliasBar();
     }
     fullRender();
-    if (msg.type === 'refreshed') showStatus('ok', L.refreshed);
+    // The reload after an action stays quiet: it used to overwrite the action's
+    // own result — a red "0 saved, 1 failed" turned green "Refreshed" within 1 s.
+    if (msg.type === 'refreshed') {
+      if (!quietRefresh) showStatus('ok', L.refreshed);
+      quietRefresh = false;
+    }
   } else if (msg.type === 'aliasValues') {
     store = setAlias(store, msg.alias, msg.values);
     fullRender();
@@ -484,15 +489,21 @@ function handleHost(msg: HostToWebview): void {
     if (msg.errors.length === 0) {
       showStatus('ok', fmt(L, 'membershipsSaved', msg.ok.length));
     } else {
-      showStatus('error', fmt(L, 'savedPartial', msg.ok.length, msg.errors.length));
+      const why = msg.errors.map(e => `${e.user} → ${e.group}: ${e.reason}`).join('; ');
+      showStatus('error', `${fmt(L, 'savedPartial', msg.ok.length, msg.errors.length)} — ${why}`);
     }
     requestRefresh();
   } else if (msg.type === 'error') {
+    quietRefresh = false;
     showStatus('error', msg.message);
   }
 }
 
+/** Set while a reload requested after an action is in flight — see `refreshed`. */
+let quietRefresh = false;
+
 function requestRefresh(): void {
+  quietRefresh = true;
   vscode.postMessage({ type: 'refresh' });
 }
 

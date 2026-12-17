@@ -5,6 +5,7 @@ import { formatLogTimestamp } from '../../utils/logTimestamp';
 import type { HostToWebview, TxBootstrap, TxRow, WebviewToHost } from './protocol';
 import { escapeHtml } from '../htmlUtils';
 import { getVsCodeApi, type VsCodeApi } from '../_shared/vscodeApi';
+import { attachTitleCombo, mountTitleCombo, syncTitleCombo } from '../_shared/filterCombo';
 
 type VsApi = VsCodeApi<WebviewToHost>;
 const vscode = getVsCodeApi<WebviewToHost>();
@@ -33,10 +34,11 @@ function query(): Extract<WebviewToHost, { type: 'load' }> {
     toLocal: el('toInput').value,
     hours: Number(el('winSel').value) || 0,
     top: Number(el('topSel').value),
-    cube: el('cubeInput').value.trim(),
-    user: el('userInput').value.trim(),
+    cube: el('cubeInput').value,
+    user: el('userInput').value,
     element: el('elemInput').value.trim(),
     includeControl: el('ctlChk').checked,
+    positions: dimFilterSelects().map((s) => s.value),
   };
 }
 
@@ -70,9 +72,31 @@ function updateNote(): void {
 }
 
 let loadSeq = 0;
-function load(): void {
+const searchLabel = el('searchBtn').textContent ?? '';
+let busyTimer: ReturnType<typeof setInterval> | undefined;
+/** A read can run for minutes; the button and the status count the seconds so it shows. */
+function setBusy(on: boolean): void {
+  clearInterval(busyTimer);
+  busyTimer = undefined;
+  const btn = el('searchBtn') as HTMLButtonElement;
+  btn.disabled = on;
+  btn.textContent = searchLabel;
+  if (!on) { return; }
   el('dot').className = 'dot busy';
-  el('status').textContent = TX.loading;
+  const t0 = Date.now();
+  const tick = (): void => {
+    const text = TX.loading + ' ' + Math.round((Date.now() - t0) / 1000) + ' s';
+    btn.textContent = text;
+    el('status').textContent = text;
+  };
+  tick();
+  busyTimer = setInterval(tick, 1000);
+}
+
+function load(): void {
+  // One read at a time: a second one would queue behind the first on the server.
+  if (busyTimer !== undefined) { return; }
+  setBusy(true);
   updateNote();
   // Sequential identifier: a slow older search must not overwrite the table of a
   // newer one — the table feeds the undo selection.
@@ -82,19 +106,19 @@ function load(): void {
 // The quick selection WRITES the two bounds instead of living next to them:
 // two paths to the same window that can drift apart would be the
 // bug. Whoever types afterwards overwrites the quick selection.
+// Nothing here reads the log: only Search (or Enter) does. On a full log one
+// read runs for minutes and cannot be cancelled, so opening the window or
+// changing a field must not start one (Velowerk, 2026-12-12).
 el('winSel').addEventListener('change', () => {
   const h = Number(el('winSel').value);
   if (!h) { return; }
   el('fromInput').value = toLocalField(new Date(Date.now() - h * 3600000));
   el('toInput').value = '';
-  load();
+  updateNote();
 });
-for (const id of ['topSel', 'ctlChk']) { el(id).addEventListener('change', load); }
 for (const id of ['fromInput', 'toInput']) { el(id).addEventListener('change', () => { el('winSel').value = ''; updateNote(); }); }
 el('searchBtn').addEventListener('click', load);
-for (const id of ['cubeInput', 'userInput', 'elemInput']) {
-  el(id).addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { load(); } });
-}
+el('elemInput').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { load(); } });
 el('findInput').addEventListener('input', (e) => { findText = (e.target as HTMLInputElement).value.toLowerCase(); render(); });
 
 function updateUndo(): void {
@@ -135,12 +159,18 @@ el('tbody').addEventListener('click', (e) => {
   if (r) { vscode.postMessage({ type: 'openCell', cube: r.Cube || '', tuple: r.Tuple || [] }); }
 });
 
-/** Suggestion list from the loaded rows. The input stays free — a
-  *  user whose changes lie outside the window does not appear here
-  *  and must still be searchable. */
-function fillList(listId: string, values: (string | undefined)[]): void {
-  const opts = [...new Set(values.filter(Boolean))].sort();
-  el(listId).innerHTML = opts.map((v) => '<option value="' + esc(v) + '"></option>').join('');
+let serverNames: { cubes: string[]; users: string[] } = { cubes: [], users: [] };
+/** Picker options: the server's names plus those of the loaded rows (a deleted user's changes still name them). */
+function fillList(selId: 'cubeInput' | 'userInput', values: (string | undefined)[]): void {
+  const fromServer = selId === 'cubeInput' ? serverNames.cubes : serverNames.users;
+  const sel = el(selId) as HTMLSelectElement;
+  const current = sel.value;
+  // The picked name stays an option, or a new load would silently clear the filter.
+  const opts = [...new Set([...fromServer, ...values, current].filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">' + esc(TX.all) + '</option>'
+    + opts.map((v) => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+  sel.value = current;
+  syncTitleCombo(sel);
 }
 
 function render(): void {
@@ -176,6 +206,25 @@ function render(): void {
 
 window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   const d = e.data;
+  if (d.cubeDims) {
+    if (d.cubeDims.cube === el('cubeInput').value) { showDimFilters(d.cubeDims.dims); }
+    return;
+  }
+  if (d.dimElements) {
+    const { dim, names } = d.dimElements;
+    loadedDims.add(dim);
+    for (const sel of dimFilterSelects().filter((s) => s.dataset.dim === dim)) {
+      sel.innerHTML = allOption() + names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+      syncTitleCombo(sel);
+    }
+    return;
+  }
+  if (d.names) {
+    serverNames = d.names;
+    fillList('cubeInput', rows.map((r) => r.Cube));
+    fillList('userInput', rows.map((r) => r.User));
+    return;
+  }
   if (d.undoDone) {
     undoing = false;
     updateUndo();
@@ -183,6 +232,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
     return;
   }
   if (d.seq !== undefined && d.seq !== loadSeq) { return; }
+  setBusy(false);
   if (d.error) {
     undoing = false;
     updateUndo();
@@ -203,10 +253,42 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   // in the fields, instead of the form claiming something different from the table.
   if (d.fromLocal) { el('fromInput').value = d.fromLocal; }
   if (d.toLocal !== undefined) { el('toInput').value = d.toLocal; }
-  fillList('cubeList', rows.map((r) => r.Cube));
-  fillList('userList', rows.map((r) => r.User));
+  fillList('cubeInput', rows.map((r) => r.Cube));
+  fillList('userInput', rows.map((r) => r.User));
   updateNote();
   render();
 });
 
+// Element per dimension, only with a cube: one picker per dimension, its elements
+// fetched when first opened. Narrows the rows, not the read (the window does that).
+const loadedDims = new Set<string>();
+const allOption = (): string => '<option value="">' + esc(TX.all) + '</option>';
+function dimFilterSelects(): HTMLSelectElement[] {
+  return Array.from(el('dimFilters').querySelectorAll('select'));
+}
+function showDimFilters(dims: string[]): void {
+  const box = el('dimFilters');
+  box.innerHTML = '';
+  for (const dim of dims) {
+    const label = document.createElement('label');
+    label.textContent = dim + ' ';
+    const sel = document.createElement('select');
+    sel.dataset.dim = dim;
+    sel.innerHTML = allOption();
+    label.appendChild(attachTitleCombo(sel, '', () => {
+      if (!loadedDims.has(dim)) { vscode.postMessage({ type: 'dimElements', dim }); }
+    }, { byLabel: true }));
+    box.appendChild(label);
+  }
+}
+el('cubeInput').addEventListener('change', () => {
+  el('dimFilters').innerHTML = '';
+  const cube = el('cubeInput').value;
+  if (cube) { vscode.postMessage({ type: 'cubeDims', cube }); }
+});
+// Cubes and users: the filterable picker of the cube viewer's context (filterCombo.ts).
+mountTitleCombo(el('cubeInput') as HTMLSelectElement);
+mountTitleCombo(el('userInput') as HTMLSelectElement);
+// Fills the bounds from the preselected quick window; it does not search.
 el('winSel').dispatchEvent(new Event('change'));
+vscode.postMessage({ type: 'names' });

@@ -92,4 +92,31 @@ describe('FindReplacePanel lifecycle', () => {
     expect(recordProcessOpen).toHaveBeenCalledWith('srv-b', 'Load.Sales');
     expect(getServerIdByUrl).not.toHaveBeenCalled();
   });
+  // misc-F3: the webview locks Replace until the host answers — every exit of the
+  // replace branch must answer, or the button stays dead until the panel is reopened.
+  const replaceMsg = { type: 'replace', query: 'x', replacement: 'y', opts: { wholeWord: false, regex: false }, selected: ['m1'] };
+
+  it('answers a cancelled replace confirm with replaceEnded', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
+    FindReplacePanel.open(cfgFor(URL), 'srv', 'Srv');
+    const panel = created()[0];
+    const posted = vi.spyOn(panel.webview, 'postMessage');
+
+    panel.simulateMessage(replaceMsg);
+
+    await vi.waitFor(() => expect(posted).toHaveBeenCalledWith({ type: 'replaceEnded' }));
+    expect(fetchCorpus).not.toHaveBeenCalled();
+  });
+
+  it('answers a replace that throws with replaceEnded carrying the error', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Replace' as never);
+    fetchCorpus.mockRejectedValue(new Error('socket hang up'));
+    FindReplacePanel.open(cfgFor(URL), 'srv', 'Srv');
+    const panel = created()[0];
+    const posted = vi.spyOn(panel.webview, 'postMessage');
+
+    panel.simulateMessage(replaceMsg);
+
+    await vi.waitFor(() => expect(posted).toHaveBeenCalledWith({ type: 'replaceEnded', error: expect.stringContaining('socket hang up') }));
+  });
 });

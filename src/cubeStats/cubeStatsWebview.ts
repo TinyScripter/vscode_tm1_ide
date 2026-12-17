@@ -62,7 +62,7 @@ export function getCubeStatsHtml(serverLabel: string, cspSource: string, scriptU
   <h2>📊 ${vscode.l10n.t('RAM Dashboard')}</h2>
   <span class="server">Server: ${esc(serverLabel)}</span>
   <span class="spacer"></span>
-  <button id="btn-refresh" class="primary">⟳ Refresh</button>
+  <button id="btn-refresh" class="primary">⟳ ${vscode.l10n.t('Refresh')}</button>
   <button id="btn-csv">📥 CSV</button>
 </div>
 

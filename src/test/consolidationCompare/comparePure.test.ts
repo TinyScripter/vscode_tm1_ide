@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { normalizeElementName } from '../../utils/tm1ElementName';
 import {
   applyChanges, buildModel, classify, compare, netOps, rootsUsing, wouldCycle,
-  subtreeCsv, changesCsv, growableModel, sameEdges, probe, CycleError, parseEdgeText, matchNames, draftFromImport, ALL_LEAVES, allLeavesModel, bulkFix, suggestParent, groupByRefParent, csvLine, type Edge,
+  subtreeCsv, changesCsv, growableModel, sameEdges, probe, CycleError, parseEdgeText, matchNames, draftFromImport, ALL_LEAVES, allLeavesModel, bulkFix, suggestParent, groupByRefParent, type Edge,
 } from '../../consolidationCompare/comparePure';
+import { csvLine } from '../../utils/csvLine';
 
 const E = (rows: Array<[string, string, number]>): Edge[] =>
   rows.map(([parent, child, weight]) => ({ parent, child, weight }));

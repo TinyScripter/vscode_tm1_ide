@@ -3,11 +3,12 @@ import { attachTitleCombo } from '../_shared/filterCombo';
 import {
   applyChanges, buildModel, compare, probe, rootsUsing, wouldCycle, isZero,
   subtreeCsv, changesCsv, CycleError, CELL_CLASSES, MAX_PATHS, parseEdgeText, matchNames, draftFromImport,
-  ALL_LEAVES, allLeavesModel, bulkFix, groupByRefParent, csvLine, edgeDiff,
+  ALL_LEAVES, allLeavesModel, bulkFix, groupByRefParent, edgeDiff,
   type Change, type CellClass, type Edge, type Model, type CompareResult, type Column,
 } from '../../consolidationCompare/comparePure';
 import type { CompareView, ToClient, ToHost } from '../../consolidationCompare/protocol';
 import { escapeHtml as esc } from '../htmlUtils';
+import { csvLine } from '../../utils/csvLine';
 import { getVsCodeApi } from '../_shared/vscodeApi';
 import { asNameMap } from '../../utils/nameMapPure';
 

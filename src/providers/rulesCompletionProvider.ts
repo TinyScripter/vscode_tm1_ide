@@ -81,7 +81,7 @@ export class RulesKeywordCompletionProvider implements vscode.CompletionItemProv
 
     // Cell reference snippet
     const cellRef = new vscode.CompletionItem("['Dim':'Elem']", vscode.CompletionItemKind.Snippet);
-    cellRef.detail = 'Zell-Referenz';
+    cellRef.detail = vscode.l10n.t('Cell reference');
     cellRef.insertText = new vscode.SnippetString("['${1:Dimension}':'${2:Element}']");
     cellRef.filterText = 'cell';
     cellRef.sortText = '0z';

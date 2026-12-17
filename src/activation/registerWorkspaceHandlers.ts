@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { warmCache } from '../providers/fetchNames';
 import type { Tm1TreeDataProvider } from '../providers/tm1TreeDataProvider';
+import { readNumberSetting } from '../utils/numberSetting';
 
 const TRIGGER_KEYWORDS = ['cube', 'dim', 'hier', 'proc', 'chore'];
 
@@ -23,7 +24,7 @@ export function registerWorkspaceHandlers(
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('tm1.objectExplorerAutoRefreshMs')) {
         treeDataProvider.stopAutoRefresh();
-        const newMs = vscode.workspace.getConfiguration('tm1').get<number>('objectExplorerAutoRefreshMs', 0);
+        const newMs = readNumberSetting('tm1.objectExplorerAutoRefreshMs');
         treeDataProvider.startAutoRefresh(newMs);
       }
     }),

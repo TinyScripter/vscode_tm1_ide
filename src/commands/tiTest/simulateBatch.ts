@@ -40,14 +40,14 @@ export async function simulateTest(deps: SimulateDeps, testFolder: string): Prom
   // and wants to see its result regardless of pass/fail).
   const isSubMode = 'kind' in out.manifest && out.manifest.kind === 'ti-test-sub';
   if (out.row.pass && !isSubMode) {
-    deps.diffView.updateIfOpen(testFolder, out.manifest, out.diffResult, out.row.summary, out.cubeDims ?? {});
+    deps.diffView.updateIfOpen(testFolder, out.manifest, out.diffResult, out.row.summary, out.cubeDims ?? {}, meaningfulWarnings);
     vscode.window.showInformationMessage(
       out.row.summary.totalDiffs === 0
         ? vscode.l10n.t('{0}: PASS (no diffs)', out.manifest.name)
         : vscode.l10n.t('{0}: PASS ({1} diffs)', out.manifest.name, out.row.summary.totalDiffs),
     );
   } else {
-    deps.diffView.show(testFolder, out.manifest, out.diffResult, out.row.summary, out.cubeDims ?? {});
+    deps.diffView.show(testFolder, out.manifest, out.diffResult, out.row.summary, out.cubeDims ?? {}, meaningfulWarnings);
   }
 }
 

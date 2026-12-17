@@ -57,7 +57,7 @@ export class TiFunctionCompletionProvider implements vscode.CompletionItemProvid
       // a function with parentheses teaches a form that TM1 rejects.
       if (sig.assignable) {
         const v = new vscode.CompletionItem(sig.name, vscode.CompletionItemKind.Variable);
-        v.detail = `${sig.name} → ${sig.returnType} (Zuweisung)`;
+        v.detail = `${sig.name} → ${sig.returnType} ${vscode.l10n.t('(assignment)')}`;
         v.documentation = buildFunctionDoc(sig.description, docUrl, sig.deprecatedInV12 === true);
         v.insertText = new vscode.SnippetString(sig.name);
         v.sortText = sig.name.toLowerCase();
@@ -236,7 +236,7 @@ export class TiVariableCompletionProvider implements vscode.CompletionItemProvid
       if (!matches(p.Name)) { continue; }
       seen.add(p.Name.toLowerCase());
       items.push(makeItem(p.Name, vscode.CompletionItemKind.TypeParameter,
-        `Parameter (${p.Type === 2 ? 'String' : 'Numeric'})`, '0'));
+        vscode.l10n.t('Parameter ({0})', p.Type === 2 ? 'String' : 'Numeric'), '0'));
     }
 
     // 2. Datasource variables from .pro header (codes 577–578)
@@ -245,7 +245,7 @@ export class TiVariableCompletionProvider implements vscode.CompletionItemProvid
       if (!matches(v.Name)) { continue; }
       seen.add(v.Name.toLowerCase());
       items.push(makeItem(v.Name, vscode.CompletionItemKind.Field,
-        `Datasource-Variable (${v.Type})`, '1'));
+        vscode.l10n.t('DataSource variable ({0})', String(v.Type)), '1'));
     }
 
     // 3. All identifiers in code sections
@@ -253,7 +253,7 @@ export class TiVariableCompletionProvider implements vscode.CompletionItemProvid
       if (seen.has(name.toLowerCase())) { continue; }
       if (!matches(name)) { continue; }
       seen.add(name.toLowerCase());
-      items.push(makeItem(name, vscode.CompletionItemKind.Variable, 'Variable', '2'));
+      items.push(makeItem(name, vscode.CompletionItemKind.Variable, vscode.l10n.t('Variable'), '2'));
     }
 
     return items;

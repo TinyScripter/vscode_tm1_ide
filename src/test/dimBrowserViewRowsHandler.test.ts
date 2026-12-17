@@ -5,6 +5,7 @@ vi.mock('../tm1Rest/client', async () => await import('../tm1Client'));
 
 import { apiRequest } from '../tm1Client';
 import { handleFetchViewRows, releaseMemberSet } from '../commands/dimension/viewRowsHandler';
+import { handleFetchViewCount } from '../commands/dimension/viewCountHandler';
 
 const CFG = { serverUrl: 'https://x', username: 'u', password: 'p', authType: 'basic' } as never;
 const antwort = (rows: unknown[]) => ({
@@ -156,6 +157,30 @@ describe('handleFetchViewRows over a stored set (MemberSets)', () => {
       'POST ExecuteMDXSetExpression', 'DELETE MemberSets(5)', 'POST ExecuteMDXSetExpression',
       'DELETE MemberSets(6)', 'POST ExecuteMDXSetExpression',
     ]);
+  });
+
+  // w-perf-O3: the count of the same set used to evaluate (and upload) it a second time.
+  it('answers the count of the stored set from its creation, without a second request', async () => {
+    const owner = {};
+    vi.mocked(apiRequest).mockResolvedValueOnce(created(5, ['a']) as never);
+    const rows = handleFetchViewRows(msg('{X}', 0), CFG, () => {}, owner);
+    const posted: unknown[] = [];
+    // Sent right behind the rows, while the set is still being created.
+    await handleFetchViewCount({ type: 'fetchViewCount', requestId: 2, dimName: 'aa', hierName: 'aa', mdx: '{X}' }, CFG, (m) => { posted.push(m); }, owner);
+    await rows;
+    expect(calls()).toEqual(['POST ExecuteMDXSetExpression']);
+    expect(posted[0]).toMatchObject({ ok: true, total: 99 });
+  });
+
+  it('asks the server for the count of another expression, and after the set was let go', async () => {
+    const owner = {};
+    const count = (mdx: string) => handleFetchViewCount({ type: 'fetchViewCount', requestId: 2, dimName: 'aa', hierName: 'aa', mdx }, CFG, () => {}, owner);
+    vi.mocked(apiRequest).mockResolvedValueOnce(created(5, ['a']) as never).mockResolvedValue(antwort([row('t')]) as never);
+    await handleFetchViewRows(msg('{X}', 0), CFG, () => {}, owner);
+    await count('{Y}');
+    releaseMemberSet(owner, CFG);
+    await count('{X}');
+    expect(calls().filter(c => c === 'POST ExecuteMDXSetExpression')).toHaveLength(3);
   });
 
   it('a creation that finishes after the panel let go frees its own set', async () => {

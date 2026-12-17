@@ -4,28 +4,13 @@ import { errMsg } from '../../utils/errMsg';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { WebviewPanelHost } from '../../webviews/webviewPanelHost';
 import { createCube as createCubeApi } from '../../tm1Rest/cubeApi';
-import { getServerConfig, getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { getServerConfig, formatServerLabel } from '../../serverState/state';
 import { fetchNames, invalidateCache } from '../../providers/fetchNames';
 import { encodeODataKey } from '../../utils/odataKey';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 import { postTo } from '../../webviews/typedPost';
+import { objectNameIssue } from '../../utils/objectNameMessage';
 import type { CreateCubeBootstrap, HostToWebview, WebviewToHost } from '../../webviewClient/createCube/protocol';
-
-const NAME_RE = /^[A-Za-z][A-Za-z0-9_ ]{0,254}$/;
-
-export function validateCubeName(raw: string, existingNames: string[]): string | undefined {
-  const name = (raw ?? '').trim();
-  if (!name) return vscode.l10n.t('Name must not be empty.');
-  if (name.length > 255) return vscode.l10n.t('Name is too long (max. 255 characters).');
-  if (!NAME_RE.test(name)) {
-    return vscode.l10n.t('Name must start with a letter and may only contain letters, digits, underscore or spaces.');
-  }
-  const lower = name.toLowerCase();
-  if (existingNames.some(n => n.toLowerCase() === lower)) {
-    return vscode.l10n.t('Cube "{0}" already exists.', name);
-  }
-  return undefined;
-}
 
 export function validateCubeDims(selected: string[], available: string[]): string | undefined {
   if (selected.length < 2) return vscode.l10n.t('At least 2 dimensions are required.');
@@ -203,9 +188,10 @@ export async function createCubeCommand(
     return;
   }
 
+  // Opening the dialog reads fresh: a dimension made elsewhere since connect would be missing (E2E sec-F3).
   const [dimensions, existingCubes] = await Promise.all([
-    fetchNames('Dimensions', cfg).catch(() => [] as string[]),
-    fetchNames('Cubes', cfg).catch(() => [] as string[]),
+    fetchNames('Dimensions', cfg, { fresh: true }).catch(() => [] as string[]),
+    fetchNames('Cubes', cfg, { fresh: true }).catch(() => [] as string[]),
   ]);
 
   if (dimensions.length < 2) {
@@ -213,7 +199,7 @@ export async function createCubeCommand(
     return;
   }
 
-  const serverLabel = formatServerLabel(cfg.serverUrl, getServerNameByUrl);
+  const serverLabel = formatServerLabel(cfg);
   const panelTitle = serverLabel ? `${serverLabel} : ${vscode.l10n.t('New Cube')}` : vscode.l10n.t('New Cube');
   host.initialize(extensionUri);
   // Without `viewColumn`: the dialog opens in the currently active group and
@@ -229,19 +215,32 @@ export async function createCubeCommand(
         panel?.dispose();
         return;
       }
+      if (msg.type === 'checkName') {
+        const name = String(msg.name ?? '').trim();
+        const issue = objectNameIssue('cube', name, existingCubes);
+        void postTo<HostToWebview>(panel?.webview, {
+          type: 'nameCheck', name,
+          ...(issue ? (issue.level === 'error' ? { error: issue.message } : { warning: issue.message }) : {}),
+        });
+        return;
+      }
       if (msg.type === 'submit') {
         const name = String(msg.name ?? '').trim();
         const selDims: string[] = Array.isArray(msg.dimensions) ? msg.dimensions : [];
 
-        const nameErr = validateCubeName(name, existingCubes);
-        if (nameErr) {
-          void postTo<HostToWebview>(panel?.webview, { type: 'validationError', message: nameErr });
+        const nameIssue = objectNameIssue('cube', name, existingCubes);
+        if (nameIssue?.level === 'error') {
+          void postTo<HostToWebview>(panel?.webview, { type: 'validationError', message: nameIssue.message });
           return;
         }
         const dimErr = validateCubeDims(selDims, dimensions);
         if (dimErr) {
           void postTo<HostToWebview>(panel?.webview, { type: 'validationError', message: dimErr });
           return;
+        }
+        if (nameIssue) {
+          const create = vscode.l10n.t('Create');
+          if (await vscode.window.showWarningMessage(nameIssue.message, { modal: true }, create) !== create) return;
         }
         const ok = await submitCubeCreate(name, selDims, cfg, refreshTree);
         if (ok) panel?.dispose();

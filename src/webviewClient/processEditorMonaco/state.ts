@@ -69,6 +69,8 @@ export const sharedState = {
   resolverTabActive: false as boolean,
   lintDebounce: null as number | null,
   saveBannerTimer: null as ReturnType<typeof setTimeout> | null,
+  /** ETag of the server version the conflict dialog was last applied against; goes with every save. */
+  resolvedEtag: undefined as string | undefined,
   identDecorations: { prolog: [], metadata: [], data: [], epilog: [] } as Record<SectionKey, string[]>,
   // Per-section editor view state (scroll + cursor + selection), so switching
   // tabs and returning restores the exact spot instead of jumping to the top.

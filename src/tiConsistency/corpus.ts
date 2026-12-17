@@ -1,5 +1,6 @@
 import type { Tm1Config } from '../tm1Rest/transport/types';
 import type { ProcessParameter, ProcessVariable } from '../tm1Rest/processApi';
+import { listProcesses } from '../tm1Rest/processApi';
 import type { ConsistencyProcess, UnitKey } from './types';
 import { apiRequest } from '../tm1Rest/client';
 import { parseBodySafe } from '../tm1Rest/parseRest';
@@ -39,4 +40,12 @@ export async function fetchConsistencyCorpus(cfg: Tm1Config): Promise<{ processe
     };
   }).filter(p => p.name !== '');
   return { processes, unreadable: [] };
+}
+
+/**
+ * Names only, for the process picker: the full corpus above carries all four
+ * code sections (305 KB for 371 processes on the v11 test server) just to list names.
+ */
+export async function fetchProcessNames(cfg: Tm1Config): Promise<string[]> {
+  return listProcesses(cfg, { select: 'Name' }, 60_000).then(ps => ps.map(p => p.Name), () => []);
 }

@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 import { errMsg } from '../../utils/errMsg';
 import * as path from 'path';
 import * as fs from 'fs';
-import { listProcesses, getProcess, PROCESS_FULL_SELECT } from '../../tm1Rest/processApi';
-import { pickDeployTarget } from './deploy';
+import { listProcesses, getProcess, getProcessesFull, PROCESS_FULL_SELECT } from '../../tm1Rest/processApi';
+import { pickDeployTarget } from './pickDeployTarget';
 import { getServerConfig } from '../../serverState/state';
 import type { Tm1TreeNode } from '../../providers/tm1TreeNodes';
 import { sanitizeFilename } from '../../git/sanitize';
@@ -361,7 +361,9 @@ export async function exportSelectedProcessesCommand(
     canSelectFolders: true,
     canSelectMany: false,
     openLabel: vscode.l10n.t('Save here'),
-    title: vscode.l10n.t('Export {0} processes as .pro — choose target folder', String(processNodes.length)),
+    title: processNodes.length === 1
+      ? vscode.l10n.t('Export 1 process as .pro — choose target folder')
+      : vscode.l10n.t('Export {0} processes as .pro — choose target folder', String(processNodes.length)),
     defaultUri,
   });
   if (!picked || picked.length === 0) { return; }
@@ -374,13 +376,21 @@ export async function exportSelectedProcessesCommand(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('TM1: Exporting {0} processes…', String(processNodes.length)), cancellable: true },
     async (progress, token) => {
       const total = processNodes.length;
+      const names = processNodes.map(n => n.meta!.processName as string);
+      // One filtered request per 20 processes instead of one GET each.
+      let batch: Map<string, Record<string, unknown>> | Error = new Map();
       for (let i = 0; i < total; i++) {
         if (token.isCancellationRequested) { break; }
-        const n = processNodes[i];
-        const processName = n.meta!.processName as string;
+        const processName = names[i];
+        if (i % 20 === 0) {
+          batch = await getProcessesFull(cfg, names.slice(i, i + 20), 60000).catch((err: unknown) => err as Error);
+        }
         progress.report({ message: `${processName} (${i + 1}/${total})`, increment: 100 / total });
         try {
-          const p = await getProcess(cfg, processName, { select: PROCESS_FULL_SELECT }, 60000);
+          // A failed batch request, or a name the batch did not return (a server
+          // that pages the answer), falls back to the single GET: failures stay per process.
+          const p = (batch instanceof Error ? undefined : batch.get(processName))
+            ?? await getProcess(cfg, processName, { select: PROCESS_FULL_SELECT }, 60000);
           const content = buildProFile(p);
           const filePath = path.join(targetDir, `${sanitizeFilename(processName)}.pro`);
           fs.writeFileSync(filePath, content, 'utf8');

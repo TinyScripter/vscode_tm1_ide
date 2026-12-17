@@ -5,14 +5,15 @@ import type { Tm1Config } from '../tm1Rest/transport/types';
 import { identityTag } from '../tm1Rest/transport/session';
 import { listThreadsWithWaitChain, cancelThread as cancelThreadApi, cancelJob as cancelJobApi, disposeThreadPollAgent } from '../tm1Rest/threadApi';
 import { buildWaitGraph, buildBlockerGroups, pickBlockerTargets, type BlockerTarget } from './lockChainPure';
-import { pickDeployTarget } from './processEditor/deploy';
-import { getServerConfig, getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { pickDeployTarget } from './processEditor/pickDeployTarget';
+import { getServerConfig, formatServerLabel } from '../serverState/state';
 import type { Tm1TreeNode } from '../providers/tm1TreeNodes';
 import { mapThreadToRow } from './threadsPure';
 import { renderWebviewShell } from '../webviews/webviewShell';
 import { COLUMN_RESIZE_CSS, columnResizeScript } from '../webviews/columnResize';
 import { savedColumnWidths, rememberColumnWidths } from '../webviews/columnWidthStore';
 import { errMsg } from '../utils/errMsg';
+import { readNumberSetting } from '../utils/numberSetting';
 import { outputChannel } from '../utils/outputChannel';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 import { postTo } from '../webviews/typedPost';
@@ -62,7 +63,8 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, isV12
   // Use the right noun consistently across title, status line and empty states.
   const items = isV12 ? t('Jobs') : t('Threads');
   const css = `
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
   .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background); flex-shrink: 0; }
   .toolbar .title { font-weight: 600; margin-right: 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .toolbar .spacer { flex: 1; }
@@ -76,7 +78,7 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, isV12
   #status { font-size: 11px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
   #error { color: var(--vscode-errorForeground); padding: 4px 12px 8px; font-size: 12px; }
 
-  .chains-section { padding: 10px 12px; border-bottom: 1px solid var(--vscode-panel-border); }
+  .chains-section { padding: 10px 12px; border-bottom: 1px solid var(--vscode-panel-border); flex-shrink: 0; max-height: 40vh; overflow: auto; }
   .chains-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--vscode-descriptionForeground); margin-bottom: 8px; }
   .chains-empty { color: var(--vscode-descriptionForeground); font-size: 12px; display: flex; align-items: center; gap: 6px; }
   .chains-empty::before { content: '\\2713'; color: #4caf50; }
@@ -102,9 +104,10 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, isV12
   button#btn-killwait:disabled, button#btn-killblocker:disabled { opacity: 0.4; cursor: default; }
   button#btn-killblocker.has-deadlock:not(:disabled) { background: rgba(244,67,54,0.12); font-weight: 600; }
 
-  .content { padding: 8px 12px; }
+  /* Only the table scrolls, so toolbar and chains stay put when it scrolls sideways. */
+  .content { padding: 8px 12px; overflow: auto; flex: 1 1 auto; min-height: 0; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  thead tr { background: var(--vscode-editorGroupHeader-tabsBackground); position: sticky; top: 0; }
+  thead tr { background: var(--vscode-editorGroupHeader-tabsBackground); position: sticky; top: 0; z-index: 1; }
   th { padding: 5px 8px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--vscode-editorGroup-border); white-space: nowrap; }
   td { padding: 4px 8px; border-bottom: 1px solid var(--vscode-editorGroup-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
   tr:hover td { background: var(--vscode-list-hoverBackground); }
@@ -204,9 +207,8 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
   if (existing) { existing.reveal(undefined, true); return; }
 
   const isV12 = cfg.version === 'v12';
-  const itemsNoun = isV12 ? vscode.l10n.t('Jobs') : vscode.l10n.t('Threads');
-  const serverLabel = formatServerLabel(cfg.serverUrl, getServerNameByUrl);
-  const titleBase = `TM1 Server ${itemsNoun}`;
+  const serverLabel = formatServerLabel(cfg);
+  const titleBase = isV12 ? vscode.l10n.t('TM1 Server Jobs') : vscode.l10n.t('TM1 Server Threads');
   const panel = vscode.window.createWebviewPanel(
     'tm1Threads',
     serverLabel ? `${serverLabel} : ${titleBase}` : titleBase,
@@ -223,8 +225,7 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
   panel.webview.html = getHtml(panel.webview, context.extensionUri, isV12);
   rememberColumnWidths(panel, 'threads');
 
-  const vscodeCfg = vscode.workspace.getConfiguration('tm1');
-  const timeoutMs = vscodeCfg.get<number>('threadRefreshTimeoutMs') ?? 5000;
+  const timeoutMs = readNumberSetting('tm1.threadRefreshTimeoutMs');
 
   let inFlight = false;
   async function refresh() {
@@ -269,7 +270,7 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
       if (paused) {
         if (t) { clearInterval(t); timers.delete(key); }
       } else {
-        const ms = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshMs') ?? 2000, 250);
+        const ms = readNumberSetting('tm1.threadRefreshMs');
         if (!timers.get(key)) { timers.set(key, setInterval(() => { void refresh(); }, ms)); }
         void refresh();
       }
@@ -387,7 +388,7 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
     }
   });
 
-  const refreshIntervalMs = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshMs') ?? 2000, 250);
+  const refreshIntervalMs = readNumberSetting('tm1.threadRefreshMs');
   void refresh();
   timers.set(key, setInterval(() => { void refresh(); }, refreshIntervalMs));
 
@@ -397,7 +398,7 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
   const viewStateSub = panel.onDidChangeViewState((e) => {
     if (e.webviewPanel.visible) {
       if (!paused && !timers.get(key)) {
-        const ms = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshMs') ?? 2000, 250);
+        const ms = readNumberSetting('tm1.threadRefreshMs');
         timers.set(key, setInterval(() => { void refresh(); }, ms));
         void refresh();
       }
@@ -405,6 +406,15 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
       const t = timers.get(key);
       if (t) { clearInterval(t); timers.delete(key); }
     }
+  });
+
+  // A changed interval applies to a running poll at once, not only on reopen (E2E w-cfg-O1).
+  const intervalSub = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (!e.affectsConfiguration('tm1.threadRefreshMs')) { return; }
+    const t = timers.get(key);
+    if (!t) { return; }
+    clearInterval(t);
+    timers.set(key, setInterval(() => { void refresh(); }, readNumberSetting('tm1.threadRefreshMs')));
   });
 
   panel.onDidDispose(() => {
@@ -416,6 +426,7 @@ export async function openThreadsPanelForConfig(context: vscode.ExtensionContext
     // instead of leaking them into context.subscriptions across reopens.
     msgSub.dispose();
     viewStateSub.dispose();
+    intervalSub.dispose();
     // Tear down the dedicated poll socket so it isn't left open after close.
     disposeThreadPollAgent(cfg);
   }, null, context.subscriptions);

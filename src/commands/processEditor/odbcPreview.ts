@@ -10,8 +10,11 @@ import * as vscode from 'vscode';
 import { errMsg } from '../../utils/errMsg';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { DataSource } from '../../utils/dataSourceWire';
-import { runInlinePreview } from './previewExec';
-import { buildOdbcPreviewProcess, parseRejectRows, buildPreviewHeader, toPreviewWireDataSource } from './odbcPreviewPure';
+import { runInlinePreview, NO_LOG_NAMED } from './previewExec';
+import {
+  buildOdbcPreviewProcess, parseRejectRows, buildPreviewHeader, toPreviewWireDataSource,
+  toPreviewParameters, hasQueryPlaceholder, ODBC_PREVIEW_PROC_NAME,
+} from './odbcPreviewPure';
 import { fetchStoredOdbcPassword } from './save';
 import { postTo } from '../../webviews/typedPost';
 import type { HostToWebview } from '../../webviewClient/processEditorMonaco/protocol';
@@ -47,25 +50,34 @@ export async function handleOdbcPreview(
       if (stored) { wire.password = stored; }
     }
 
-    const body = JSON.stringify(buildOdbcPreviewProcess(wire, maxRows));
-    const run = await runInlinePreview(config, body, {
+    const params = toPreviewParameters(msg.parameters);
+    const run = await runInlinePreview(config, (name) => JSON.stringify(buildOdbcPreviewProcess(wire, maxRows, params, variableNames.length, name)), {
       // The capture file is TM1's own error log here — only the server knows its
       // name, and `$expand` is what hands it back.
       expandErrorLog: true,
-      processName: '}tm1ide_odbcpreview',
+      runNamePrefix: ODBC_PREVIEW_PROC_NAME,
       label: 'odbcPreview',
       describeContents: `up to ${maxRows} datasource rows`,
+      // No second read strategy here, so the cause has to reach the user.
+      throwOnExecFailure: true,
     });
 
-    if (!run?.text) {
-      postTo<HostToWebview>(panel.webview, {
-        type: 'odbcPreview',
-        error: vscode.l10n.t('The query returned no rows, or the TM1 server could not read the data source.'),
-      });
+    // A log without a record line (v12 writes a run log for every run) is no rows too.
+    const parsed = run?.text ? parseRejectRows(run.text, maxRows) : undefined;
+    if (!parsed || parsed.rows.length === 0) {
+      // A source TM1 cannot read aborts and throws above; what arrives here ran
+      // and rejected nothing, or its log could not be read.
+      const parts = [run?.noTextReason && run.noTextReason !== NO_LOG_NAMED
+        ? run.noTextReason
+        : vscode.l10n.t('The query returned no rows.')];
+      if (hasQueryPlaceholder(wire.query)) {
+        parts.push(vscode.l10n.t('The query uses ?name? placeholders. The preview fills them with the default values of the parameters; a variable that the Prolog sets stays empty here.'));
+      }
+      postTo<HostToWebview>(panel.webview, { type: 'odbcPreview', error: parts.join(' ') });
       return;
     }
 
-    const { rows, truncated } = parseRejectRows(run.text, maxRows);
+    const { rows, truncated } = parsed;
     const colCount = rows.reduce((max, r) => Math.max(max, r.length), 0);
     postTo<HostToWebview>(panel.webview, {
       type: 'odbcPreview',

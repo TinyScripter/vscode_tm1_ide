@@ -51,7 +51,7 @@
       "viewattrnl",
       {
         "name": "ViewAttrNL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {
@@ -78,7 +78,7 @@
       "viewattrsl",
       {
         "name": "ViewAttrSL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {

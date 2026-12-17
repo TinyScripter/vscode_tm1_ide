@@ -397,12 +397,12 @@ export function registerApplicationCommands(ctx: vscode.ExtensionContext, deps: 
     // One works like many: the Explorer passes the whole selection as the second argument.
     vscode.commands.registerCommand('tm1.app.delete',
       async (node: Tm1TreeNode, selection?: Tm1TreeNode[]) => {
-        const nodes = collect(node, selection).filter(n => !!n?.meta);
-        if (nodes.length === 0) { return; }
-        const items = nodes.map(n => ({
-          node: n,
-          name: String(n.meta.name ?? entryLocation(n).id),
-        }));
+        // A node that is no application entry has no name to show: never ask "Delete undefined?".
+        const items = collect(node, selection).flatMap((n) => {
+          const name: unknown = n?.meta ? (n.meta.name ?? entryLocation(n).id) : undefined;
+          return typeof name === 'string' && name ? [{ node: n, name }] : [];
+        });
+        if (items.length === 0) { return; }
         const ok = await confirmDelete(
           items.map(i => i.name),
           vscode.l10n.t('Delete "{0}"?', items[0].name),
@@ -414,7 +414,7 @@ export function registerApplicationCommands(ctx: vscode.ExtensionContext, deps: 
         }, () => {
           // Application nodes carry no `parentNode` — refresh the whole tree
           // so that the entry disappears from its container.
-          if (deps.refresh) { deps.refresh(); } else { deps.refreshNode(nodes[0]); }
+          if (deps.refresh) { deps.refresh(); } else { deps.refreshNode(items[0].node); }
         }, vscode.l10n.t('entries'));
       }),
   );

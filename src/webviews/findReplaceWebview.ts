@@ -10,6 +10,7 @@ import { identityTag } from '../tm1Rest/transport/session';
 import type { L10nMap } from '../webviewClient/_shared/l10n';
 import { recordProcessOpen, recordRuleOpen } from '../commands/processEditor/recentBridge';
 import { postTo } from './typedPost';
+import { errMsg } from '../utils/errMsg';
 
 const findReplaceBody = (t: L10nMap) => `
   <div id="fr-bar">
@@ -167,24 +168,33 @@ export class FindReplacePanel {
       const out: HostToWebview = { type: 'results', groups: runSearch(scoped, msg.query, msg.opts), unreadable };
       postTo<HostToWebview>(panel.webview, out);
     } else if (msg.type === 'replace') {
-      // Bulk write to TM1 — confirm first, mirroring the Apply-all confirm in the
-      // sibling Normalize / Unify tools (which never write without confirmation).
-      const yes = vscode.l10n.t('Replace');
-      const choice = await vscode.window.showWarningMessage(
-        vscode.l10n.t('Replace across {0} selected match(es)? This writes to TM1.', String(msg.selected.length)),
-        { modal: true },
-        yes,
-      );
-      if (choice !== yes) { return; }
-      // Re-fetch fresh — NEVER a cached search snapshot — so foreign changes made
-      // between Search and Replace are not silently reverted. planReplace verifies
-      // each selected id against the fresh corpus and drops (skips) those whose
-      // source changed; surviving edits are rebuilt from the fresh text.
-      const { corpus } = await fetchCorpus(cfg);
-      const { edits, skipped } = planReplace(corpus, msg.selected, msg.replacement, msg.query, msg.opts);
-      const report: ApplyReport = { ...(await applyEdits(cfg, edits)), skipped };
-      const out: HostToWebview = { type: 'report', report };
-      postTo<HostToWebview>(panel.webview, out);
+      // Every replace gets an answer: the webview keeps Replace locked until one
+      // arrives, and a cancelled confirm used to leave the button dead for good.
+      try {
+        // Bulk write to TM1 — confirm first, mirroring the Apply-all confirm in the
+        // sibling Normalize / Unify tools (which never write without confirmation).
+        const yes = vscode.l10n.t('Replace');
+        const choice = await vscode.window.showWarningMessage(
+          vscode.l10n.t('Replace across {0} selected match(es)? This writes to TM1.', String(msg.selected.length)),
+          { modal: true },
+          yes,
+        );
+        if (choice !== yes) {
+          postTo<HostToWebview>(panel.webview, { type: 'replaceEnded' });
+          return;
+        }
+        // Re-fetch fresh — NEVER a cached search snapshot — so foreign changes made
+        // between Search and Replace are not silently reverted. planReplace verifies
+        // each selected id against the fresh corpus and drops (skips) those whose
+        // source changed; surviving edits are rebuilt from the fresh text.
+        const { corpus } = await fetchCorpus(cfg);
+        const { edits, skipped } = planReplace(corpus, msg.selected, msg.replacement, msg.query, msg.opts);
+        const report: ApplyReport = { ...(await applyEdits(cfg, edits)), skipped };
+        const out: HostToWebview = { type: 'report', report };
+        postTo<HostToWebview>(panel.webview, out);
+      } catch (err) {
+        postTo<HostToWebview>(panel.webview, { type: 'replaceEnded', error: errMsg(err) });
+      }
     }
   }
 }

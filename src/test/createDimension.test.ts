@@ -27,7 +27,6 @@ import { getServerConfig } from '../commands/serverManager';
 import { fetchNames, invalidateCache } from '../providers/fetchNames';
 import { DimensionEditorManager } from '../commands/dimension/dimensionEditor';
 import { createDimensionCommand } from '../commands/dimension/createDimension';
-import { validateDimName } from '../dimensionEditor/dimNameValidation';
 
 const win = vscode.window as any;
 
@@ -50,39 +49,6 @@ beforeEach(() => {
   win.showErrorMessage = vi.fn().mockResolvedValue(undefined);
   win.showInformationMessage = vi.fn().mockResolvedValue(undefined);
   win.showWarningMessage = vi.fn().mockResolvedValue(undefined);
-});
-
-describe('validateDimName', () => {
-  it('rejects empty', () => {
-    expect(validateDimName('', [])).toBeTruthy();
-    expect(validateDimName('  ', [])).toBeTruthy();
-  });
-
-  it('rejects non-letter start', () => {
-    expect(validateDimName('1Bad', [])).toBeTruthy();
-    expect(validateDimName('_bad', [])).toBeTruthy();
-  });
-
-  it('rejects bad characters', () => {
-    expect(validateDimName('Bad-Name', [])).toBeTruthy();
-    expect(validateDimName('Bad.Name', [])).toBeTruthy();
-    expect(validateDimName("Bad'Name", [])).toBeTruthy();
-  });
-
-  it('accepts valid names', () => {
-    expect(validateDimName('Year', [])).toBeUndefined();
-    expect(validateDimName('My_Dim 2', [])).toBeUndefined();
-    expect(validateDimName('A1', [])).toBeUndefined();
-  });
-
-  it('rejects duplicates (case-insensitive)', () => {
-    expect(validateDimName('Year', ['Year'])).toBeTruthy();
-    expect(validateDimName('YEAR', ['year'])).toBeTruthy();
-  });
-
-  it('rejects too long (>255)', () => {
-    expect(validateDimName('A' + 'b'.repeat(255), [])).toBeTruthy();
-  });
 });
 
 describe('createDimensionCommand', () => {

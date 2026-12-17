@@ -19,6 +19,7 @@ import {
 
 function api(overrides: Record<string, unknown> = {}) {
   return {
+    existingElementType: vi.fn().mockResolvedValue(undefined),
     createElements: vi.fn().mockResolvedValue(undefined),
     changeElementType: vi.fn().mockResolvedValue(undefined),
     addEdges: vi.fn().mockResolvedValue(undefined),

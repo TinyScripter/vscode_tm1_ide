@@ -42,7 +42,7 @@ describe('initViewControls separates the bars cleanly', () => {
   beforeEach(() => { vi.resetModules(); });
 
   const stummel = {
-    setBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
+    setBase: () => {}, setEmptyBase: () => {}, keepMarked: () => {}, removeMarked: () => {},
     applyLayer: () => {}, previewLayer: () => {}, setAlias: () => {}, setSort: () => {}, setLevel: () => {}, setAttrColumns: () => {},
   };
 
@@ -95,7 +95,7 @@ describe('every button calls exactly its callback with the right argument', () =
   async function bindAlle() {
     const els = bauDom();
     const cbs = {
-      setBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(), applyLayer: vi.fn(), previewLayer: vi.fn(), setAlias: vi.fn(), setSort: vi.fn(), setLevel: vi.fn(), setAttrColumns: vi.fn(),
+      setBase: vi.fn(), setEmptyBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(), applyLayer: vi.fn(), previewLayer: vi.fn(), setAlias: vi.fn(), setSort: vi.fn(), setLevel: vi.fn(), setAttrColumns: vi.fn(),
     };
     const { initViewControls } = await import('../webviewClient/dimensionBrowser/viewControls');
     initViewControls(cbs);
@@ -167,7 +167,7 @@ describe('a missing id reports itself loudly instead of staying silent', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { initViewControls } = await import('../webviewClient/dimensionBrowser/viewControls');
     initViewControls({
-      setBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(),
+      setBase: vi.fn(), setEmptyBase: vi.fn(), keepMarked: vi.fn(), removeMarked: vi.fn(),
       applyLayer: vi.fn(), previewLayer: vi.fn(), setAlias: vi.fn(), setSort: vi.fn(), setLevel: vi.fn(), setAttrColumns: vi.fn(),
     });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('vw-btn-keep'));

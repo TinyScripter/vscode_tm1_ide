@@ -5,7 +5,9 @@
  */
 import type { DatasourceConfig } from '../datasource/types';
 import type { DataSource, ProcessParameter, ProcessVariable } from '../../tm1Client';
-import { cleanDataSource } from '../../utils/dataSourceWire';
+import { cleanDataSource, normalizeReadDataSource } from '../../utils/dataSourceWire';
+import type { ProcessTemplateSource } from '../../processTemplates/processTemplateTypes';
+import type { WizardDsFields, WizardPrefill } from '../../webviewClient/newProcess/protocol';
 
 export interface NewProcessParamInput {
   name: string;
@@ -98,4 +100,49 @@ export function toApiVariables(vars: NewProcessVariableInput[]): ProcessVariable
     EndByte: 0,
     ...(v.ignored ? { Ignored: true } : {}),
   }));
+}
+
+/** Template data source in wizard form; null when the wizard does not offer its type. */
+function templateDsFields(raw: unknown): WizardDsFields | null {
+  const ds = normalizeReadDataSource(raw);
+  const str = (v: unknown): string => (v === undefined || v === null ? '' : String(v));
+  const datasourceName = str(ds.dataSourceNameForServer);
+  switch (ds.Type) {
+    case 'None': return { dsType: 'NULL' };
+    case 'TM1CubeView':
+      return { dsType: 'VIEW', datasourceName, viewSubsetName: str(ds.view) };
+    case 'TM1DimensionSubset':
+      return { dsType: 'SUBSET', datasourceName, viewSubsetName: str(ds.subset) };
+    case 'ASCII':
+      return {
+        dsType: 'CHARACTERDELIMITED', datasourceName,
+        delimiter: str(ds.Delimiter), quoteChar: str(ds.QuoteCharacter), decimalSep: str(ds.DecimalSeparator),
+        thousandSep: str(ds.ThousandSeparator), titleRows: str(ds.NumberOfHeaderRecordsToSkip),
+      };
+    case 'ODBC':
+      // No password: a template never carries one (templatePasswordGuard).
+      return {
+        dsType: 'ODBC', datasourceName, odbcUsername: str(ds.UserName),
+        usesUnicode: !!ds.UsesUnicode, sqlQuery: str(ds.Query),
+      };
+    default: return null;
+  }
+}
+
+/**
+ * What a template pre-fills in the wizard steps (E2E editor-F4): parameters,
+ * variables and — where the wizard knows the type — the data source.
+ */
+export function templatePrefill(src: ProcessTemplateSource): WizardPrefill {
+  const ds = templateDsFields(src.DataSource);
+  return {
+    params: (src.Parameters ?? []).map(p => ({
+      name: p.Name, type: p.Type === 'Numeric' ? '1' : '2', defaultValue: String(p.Value ?? ''), prompt: p.Prompt ?? '',
+    })),
+    variables: (src.Variables ?? []).map((v, i) => ({
+      name: v.Name, type: v.Type === 'Numeric' ? '1' : '2', position: String(v.Position ?? i + 1), ignored: false,
+    })),
+    ds,
+    ...(ds ? {} : { unknownDsType: String(src.DataSource?.Type ?? '') }),
+  };
 }

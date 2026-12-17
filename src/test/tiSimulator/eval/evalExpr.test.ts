@@ -78,6 +78,11 @@ describe('evalExpr', () => {
     expect(ev(`SUBST('hello', 2, 3)`)).toBe('ell');
   });
 
+  it('evaluates the power operator, tighter than * (2^10 = 1024 on TM1, E2E 614)', () => {
+    expect(ev('2^10')).toBe(1024);
+    expect(ev('3*2^2')).toBe(12);
+  });
+
   it('throws on unknown function', () => {
     expect(() => ev(`UnknownFunc()`)).toThrow(EvalError);
   });

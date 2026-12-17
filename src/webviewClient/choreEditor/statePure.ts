@@ -250,3 +250,16 @@ export function formatFrequency(state: FrequencyState): string {
   }
   return state.preset || DEFAULT_FREQ;
 }
+
+/**
+ * What blocks the start time, or undefined. Hour and minute must be whole
+ * numbers in range; the form used to clamp 25 to 23 and "ab" to 0 without a
+ * word (E2E w-input-F9). The date input yields '' when nothing is picked.
+ */
+export function startTimeProblem(date: string, hour: string, minute: string): 'date' | 'hour' | 'minute' | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { return 'date'; }
+  const inRange = (v: string, max: number): boolean => /^\d{1,2}$/.test(v.trim()) && +v <= max;
+  if (!inRange(hour, 23)) { return 'hour'; }
+  if (!inRange(minute, 59)) { return 'minute'; }
+  return undefined;
+}

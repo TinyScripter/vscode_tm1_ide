@@ -28,7 +28,7 @@ function keyOf(cfg: Tm1Config): string {
 
 function formatSaveError(e: SaveError): string {
   if (e.target === 'validation') {
-    return `Validierungsfehler${e.param ? ` [${e.param}]` : ''}: ${e.message}`;
+    return `${vscode.l10n.t('Validation error')}${e.param ? ` [${e.param}]` : ''}: ${e.message}`;
   }
   if (e.target === 'ignored') { return e.message; }
   return `PATCH ${e.target} HTTP ${e.statusCode}: ${e.message}`;

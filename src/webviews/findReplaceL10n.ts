@@ -28,6 +28,7 @@ export function buildFindReplaceL10n(): L10nMap {
     // client runtime — `{0}`/`{1}` filled client-side
     matchesSummary: vscode.l10n.t('{0} matches in {1} objects'),
     replacedInObjects: vscode.l10n.t('Replaced in {0} objects.'),
+    replacedInOneObject: vscode.l10n.t('Replaced in 1 object.'),
     // `{0}` = failed object, `{1}` = error, `{2}` = applied count, `{3}` = not-attempted count
     replaceFailed: vscode.l10n.t('Failed on {0}: {1} — {2} done, {3} not attempted'),
     couldNotRead: vscode.l10n.t('Could not read: {0}'),

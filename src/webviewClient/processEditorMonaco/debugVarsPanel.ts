@@ -1,5 +1,6 @@
 import { getDebugVariables, isDebugging, isDebugPaused } from './debug';
 import { vscode } from './state';
+import { showContextMenu } from '../_shared/contextMenu';
 import { getL10n } from '../_shared/l10n';
 import {
   filterVarsByName,
@@ -95,6 +96,8 @@ export function initDebugVarsPanel(): void {
     renderDebugVarsPanel();
   });
 
+  initCopy();
+
   filterEl?.addEventListener('input', () => {
     filterQuery = filterEl!.value;
     renderDebugVarsPanel();
@@ -116,6 +119,36 @@ export function initDebugVarsPanel(): void {
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
+  });
+}
+
+function rowName(target: EventTarget | null): string | null {
+  const tr = (target as HTMLElement | null)?.closest('tr');
+  return tr?.querySelector('.dv-pin')?.getAttribute('data-var') ?? null;
+}
+
+function valueOf(name: string): string {
+  const v = getDebugVariables().find(x => x.name === name);
+  return v ? String(v.value ?? '') : '';
+}
+
+/**
+ * A right-click on a row copies its full value or its name, through the host
+ * (the webview may not write the clipboard). Ctrl+C on selected table text is
+ * handled by the shared clipboard proxy. Copying the hovered row's value
+ * without a selection was tried twice and never reached the clipboard (2026-12-07).
+ */
+function initCopy(): void {
+  const l10n = getL10n();
+  const copy = (text: string): void => { vscode.postMessage({ type: 'requestCopy', text }); };
+  bodyEl?.addEventListener('contextmenu', (e: MouseEvent) => {
+    const name = rowName(e.target);
+    if (!name) { return; }
+    e.preventDefault();
+    showContextMenu(e.clientX, e.clientY, [
+      { label: l10n['debugVarsCopy'] ?? 'Copy', onClick: () => copy(valueOf(name)) },
+      { label: l10n['debugVarsCopyName'] ?? 'Copy name', onClick: () => copy(name) },
+    ]);
   });
 }
 

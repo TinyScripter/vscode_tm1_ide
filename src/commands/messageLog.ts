@@ -3,19 +3,21 @@ import { muteWebviewOnDispose } from '../webviews/webviewPanelHost';
 import * as vscode from 'vscode';
 import { apiRequest, assertOk } from '../tm1Client';
 import type { Tm1Config } from '../tm1Rest/transport/types';
-import { pickDeployTarget } from './processEditor/deploy';
-import { getServerConfig, getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { pickDeployTarget } from './processEditor/pickDeployTarget';
+import { getServerConfig, formatServerLabel } from '../serverState/state';
 import type { Tm1TreeNode } from '../providers/tm1TreeNodes';
 import { mapLogEntry, buildLevelFilter, buildLoggerFilter, walkLoggers, isStartupAnalysisAvailable, type KnownLogger } from '../messageLog/messageLogPure';import type { RawEntry } from '../messageLog/messageLogAnalysisPure';
 import { renderWebviewShell } from '../webviews/webviewShell';
 import { COLUMN_RESIZE_CSS, columnResizeScript } from '../webviews/columnResize';
 import { savedColumnWidths, rememberColumnWidths } from '../webviews/columnWidthStore';
 import { errMsg } from '../utils/errMsg';
+import { readNumberSetting } from '../utils/numberSetting';
 import { formatTreeError } from '../providers/tm1TreeDataProviderPure';
 import { encodeODataKey } from '../utils/odataKey';
 import { parseBody } from '../tm1Rest/parseRest';
 import { fetchV12RunLogEntries, listRunLogLoggers, clearV12RunLogCache } from '../messageLog/messageLogV12';
 import { isOk } from '../tm1Rest/httpError';
+import { anchorOf, readOverDelta, TRACK_CHANGES, type DeltaAnchor } from '../tm1Rest/logsApi';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 import { postTo } from '../webviews/typedPost';
 import { _saveCsvFile } from './cubeViewer/csv';
@@ -29,6 +31,9 @@ import type { HostToWebview as MessageLogToWebview, WebviewToHost } from '../web
  * into `analyze()`), and `any[]` lets a field rename type-check while degrading at
  * runtime to empty start times and 100 % ignored lines (M7).
  */
+/** Ceiling for one poll read: the sorted query on a 785k-row log takes ~2 s. */
+const POLL_READ_CAP_MS = 60_000;
+
 export interface MessageLogEntry extends RawEntry {
   Logger?: string;
 }
@@ -61,10 +66,20 @@ function v12EmptyNotice(): MessageLogEntry[] {
  * none, while `$top=100` over a level filter reaches two days back for the same
  * 0,02 MB and 94 ms.
  */
+/**
+ * What a poll keeps between ticks: the last full answer and its delta link
+ * (`tm1Rest/logsApi.ts#DeltaAnchor`). The full query costs 1.7 s per tick on
+ * 774,084 rows (11.8, 2026-12-05) and that every `refreshMs`; the link 1-2 ms.
+ * `$filter` works on the link like on the full query (level enum, logger).
+ */
+export type MessageLogTail = DeltaAnchor<MessageLogEntry>;
+
 export async function fetchMessageLogEntries(
   top: number,
   config: Tm1Config,
   opts: { levelFilter?: string; excludedLoggers?: readonly string[]; levels?: Record<string, boolean>; hideControl?: boolean; chore?: string } = {},
+  /** Poll memory of one panel; with it, repeat calls read only the rows written since. */
+  tail?: { current?: MessageLogTail },
 ): Promise<MessageLogEntry[]> {
   const { levelFilter, excludedLoggers = [], levels, hideControl, chore } = opts;
   // TM1 v12 removed message-log RETRIEVAL from the REST API (deprecated in 12.0):
@@ -78,18 +93,28 @@ export async function fetchMessageLogEntries(
     // choice, and the notice would also show up as a source in the menu.
     return res.entries.length > 0 || excludedLoggers.length > 0 ? res.entries : v12EmptyNotice();
   }
-  const refreshMs = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('messageLogRefreshMs') ?? 5000, 250);
+  // No poll-interval timeout here: a short interval aborted the first sorted
+  // query on a big log every time (E2E w-cfg-O6). The in-flight guard in the
+  // panel keeps slow polls from stacking; a generous ceiling still lets a dead
+  // socket surface as an error instead of freezing the panel.
   const get = async (filter?: string) => await apiRequest(
     'GET',
     'MessageLogEntries?$orderby=TimeStamp desc&$top=' + top
       + (filter ? '&$filter=' + encodeURIComponent(filter) : ''),
     undefined,
-    refreshMs,
+    POLL_READ_CAP_MS,
     config,
+    tail ? TRACK_CHANGES : undefined,
   );
 
   // The unticked sources narrow the same way (v12 skips their files above).
   const filter = [buildLoggerFilter(excludedLoggers), levelFilter].filter(Boolean).join(' and ') || undefined;
+  const key = `${top}\u0000${filter ?? ''}`;
+  if (tail) {
+    const fromLink = await readOverDelta(tail.current, key, top, POLL_READ_CAP_MS, config);
+    if (fromLink) { return fromLink; }
+  }
+  const at = Date.now();
   let res = await get(filter);
   if (filter && (!isOk(res))) {
     // The enum literal is version-specific (`ibm.tm1.api.v1.LogLevel`, read off
@@ -100,11 +125,16 @@ export async function fetchMessageLogEntries(
     // degrades to the old behaviour (shallow window) rather than to an error.
     res = await get(undefined);
   }
+  if (tail) { tail.current = undefined; }
   assertOk(res);
   // parseBody (not a raw JSON.parse): at $top=5000 the payload is multiple MB and
   // the raw string would stay alive next to the parsed array — parse + release in
   // one step, see docs/architecture/memory-optimizations.md "General pattern".
-  return parseBody<{ value?: MessageLogEntry[] }>(res).value ?? [];
+  const body = parseBody<{ value?: MessageLogEntry[]; '@odata.deltaLink'?: string }>(res);
+  const entries = body.value ?? [];
+  // After the unfiltered retry the link is bare: under a filter key it is then not kept.
+  if (tail) { tail.current = anchorOf(key, !!filter, entries, body['@odata.deltaLink'], at); }
+  return entries;
 }
 
 /**
@@ -344,7 +374,7 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, start
 `;
   const body = `
 <div class="toolbar">
-  <span class="title"><span class="dot" id="dot"></span>TM1 Message Log</span>
+  <span class="title"><span class="dot" id="dot"></span>${vscode.l10n.t('TM1 Message Log')}</span>
   <button class="lvl l-info toggled" data-lvl="info"  title="${vscode.l10n.t('Show info entries')}">Info</button>
   <button class="lvl l-warn toggled" data-lvl="warn"  title="${vscode.l10n.t('Show warnings')}">Warn</button>
   <button class="lvl l-err  toggled" data-lvl="error" title="${vscode.l10n.t('Show errors')}">Error</button>
@@ -377,7 +407,7 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, start
 <div id="error"></div>
 <div class="content">
 <table data-resizable>
-  <thead><tr><th>${vscode.l10n.t('Timestamp')}</th><th>Level</th><th>${vscode.l10n.t('Source')}</th><th>${vscode.l10n.t('Thread')}</th><th>${vscode.l10n.t('Message')}</th></tr></thead>
+  <thead><tr><th>${vscode.l10n.t('Timestamp')}</th><th>${vscode.l10n.t('Level')}</th><th>${vscode.l10n.t('Source')}</th><th>${vscode.l10n.t('Thread')}</th><th>${vscode.l10n.t('Message')}</th></tr></thead>
   <tbody id="tbody"></tbody>
 </table>
 </div>
@@ -424,10 +454,11 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
   const existing = panels.get(key);
   if (existing) { existing.reveal(); return; }
 
-  const serverLabel = formatServerLabel(serverCfg.serverUrl, getServerNameByUrl);
+  const serverLabel = formatServerLabel(serverCfg);
+  const title = vscode.l10n.t('TM1 Message Log');
   const panel = vscode.window.createWebviewPanel(
     'tm1MessageLog',
-    serverLabel ? `${serverLabel} : TM1 Message Log` : 'TM1 Message Log',
+    serverLabel ? `${serverLabel} : ${title}` : title,
     // ViewColumn: deliberate
     // FIXED column on purpose: the log sits on the right, so an error log
     // opened from it (column one, see above) lands beside it and not on top
@@ -449,6 +480,7 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
   let excludedLoggers: string[] = [];
   let loggerWalkStarted = false;
   let inFlight = false;
+  const tail: { current?: MessageLogTail } = {};
   panel.webview.html = getHtml(panel.webview, context.extensionUri, isStartupAnalysisAvailable(serverCfg.version));
   rememberColumnWidths(panel, 'messageLog');
 
@@ -472,7 +504,7 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
       }
       const entries = await fetchMessageLogEntries(currentTop, serverCfg, {
         levelFilter, levels: currentLevels, excludedLoggers,
-      });
+      }, tail);
       // Panel may have been disposed during the await (tab closed, window
       // reload). Posting to a disposed webview throws "Webview is disposed".
       if (!panels.get(key)) { return; }
@@ -495,8 +527,7 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
    * by the first opening of the source menu, not with the panel: on a log of
    * 689,169 rows it costs about 20 s of server scans, which only a user who
    * filters by source should pay. Runs beside the poll, outside its in-flight
-   * guard, and with its own timeout — a step took up to 3.4 s live, and the
-   * poll's `refreshMs` would cut it off.
+   * guard, and with its own timeout — a step took up to 3.4 s live.
    */
   async function loadLoggers(): Promise<void> {
     if (!serverCfg || loggerWalkStarted) { return; }
@@ -579,7 +610,7 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
     }
   });
 
-  const refreshMs = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('messageLogRefreshMs') ?? 5000, 250);
+  const refreshMs = readNumberSetting('tm1.messageLogRefreshMs');
   void refresh();
   timers.set(key, setInterval(() => { void refresh(); }, refreshMs));
 
@@ -588,7 +619,7 @@ export async function showMessageLogCommand(context: vscode.ExtensionContext, no
   const viewStateSub = panel.onDidChangeViewState((e) => {
     if (e.webviewPanel.visible) {
       if (!timers.get(key)) {
-        const ms = Math.max(vscode.workspace.getConfiguration('tm1').get<number>('messageLogRefreshMs') ?? 5000, 250);
+        const ms = readNumberSetting('tm1.messageLogRefreshMs');
         timers.set(key, setInterval(() => { void refresh(); }, ms));
         void refresh();
       }

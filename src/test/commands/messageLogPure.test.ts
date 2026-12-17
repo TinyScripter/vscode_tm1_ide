@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import {
   LEVEL_CLASS,
   levelClassFor,
@@ -8,7 +8,8 @@ import {
   buildLoggerFilter,
   walkLoggers,
 } from '../../messageLog/messageLogPure';
-import { formatLogTimestamp } from '../../utils/logTimestamp';
+import { formatLogTimestamp, formatLogTimestampForExport } from '../../utils/logTimestamp';
+import { setDisplayLanguage } from '../../utils/displayFormat';
 
 describe('LEVEL_CLASS', () => {
   it('maps canonical levels', () => {
@@ -158,17 +159,17 @@ describe('buildLevelFilter', () => {
 });
 
 describe('formatLogTimestamp', () => {
-  it('pads day and month to dd.mm.yyyy', () => {
-    expect(formatLogTimestamp('2026-08-05T07:04:03.120Z')).toMatch(/^05\.08\.2026 /);
+  afterEach(() => setDisplayLanguage(undefined));
+
+  it('German display: dd.mm.yyyy, hh:mm:ss, zero-padded (w-de-F9)', () => {
+    setDisplayLanguage('de');
+    expect(formatLogTimestamp('2026-08-05T07:04:03.120Z')).toMatch(/^05\.08\.2026, \d{2}:\d{2}:03$/);
+    expect(formatLogTimestamp('2026-12-25T18:30:00.000Z')).toMatch(/^25\.12\.2026, /);
   });
 
-  it('keeps a two-digit day unchanged', () => {
-    expect(formatLogTimestamp('2026-12-25T18:30:00.000Z')).toMatch(/^25\.12\.2026 /);
-  });
-
-  it('renders the time zero-padded as hh:mm:ss', () => {
-    const out = formatLogTimestamp('2026-08-05T07:04:03.120Z');
-    expect(out.split(' ')[1]).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  it('English display: no AM/PM', () => {
+    setDisplayLanguage('en');
+    expect(formatLogTimestamp('2026-08-05T07:04:03.120Z')).not.toMatch(/AM|PM/);
   });
 
   it('returns empty string for a missing timestamp', () => {
@@ -179,11 +180,12 @@ describe('formatLogTimestamp', () => {
   it('returns empty string for TM1 zero timestamps instead of "Invalid Date"', () => {
     // Live 11.8: the very first log line carries TimeStamp "0000-00-00T00:00Z".
     expect(formatLogTimestamp('0000-00-00T00:00Z')).toBe('');
+    expect(formatLogTimestampForExport('0000-00-00T00:00Z')).toBe('');
   });
 
-  it('stays self-contained so it survives .toString() injection into the webview', () => {
-    const src = formatLogTimestamp.toString();
-    expect(src).not.toMatch(/\b(LEVEL_CLASS|levelClassFor|require|import)\b/);
+  it('the CSV export form is the same in every language: local yyyy-mm-dd hh:mm:ss', () => {
+    setDisplayLanguage('de');
+    expect(formatLogTimestampForExport('2026-08-05T07:04:03.120Z')).toMatch(/^2026-08-05 \d{2}:\d{2}:03$/);
   });
 });
 

@@ -383,8 +383,8 @@ export function buildOpRow(name: string, args: Value[]): LogRow | null {
         op: 'HierarchySubsetAttrDelete',
         dim: asStr(args[0]),
         hier: asStr(args[1]),
-        subset: asStr(args[2]),
-        attribute: asStr(args[3]),
+        subset: '',
+        attribute: asStr(args[2]),
       };
 
     // ── Subset ops ─────────────────────────────────────────────────────

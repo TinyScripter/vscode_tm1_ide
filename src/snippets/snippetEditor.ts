@@ -57,6 +57,20 @@ export class SnippetEditorManager {
             vscode.window.showErrorMessage(vscode.l10n.t('TM1 Snippets: trigger and name are required.'));
             return;
           }
+          // Checked on save only, so existing snippets keep working (E2E w-input-F11).
+          // A trigger may equal a TI function name; it may not repeat one of the user's own.
+          if (!/^[\p{L}\p{N}_]{1,64}$/u.test(msg.trigger)) {
+            vscode.window.showErrorMessage(vscode.l10n.t(
+              'TM1 Snippets: the trigger may contain only letters, digits and _, at most 64 characters.'));
+            return;
+          }
+          const lower = msg.trigger.toLowerCase();
+          const clash = storage.getAll().find((x) => x.id !== snippet?.id && x.trigger.toLowerCase() === lower);
+          if (clash) {
+            vscode.window.showErrorMessage(vscode.l10n.t(
+              'TM1 Snippets: trigger "{0}" is already used by snippet "{1}".', msg.trigger, clash.name));
+            return;
+          }
           const saved: TiSnippet = {
             id:          snippet?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
             trigger:     msg.trigger,

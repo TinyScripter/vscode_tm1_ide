@@ -3,6 +3,7 @@
 // the host's template literal, invisible to tsc and eslint.
 import type { BlockerGroupView, HostToWebview, ThreadRowView, ThreadsTexts, WaitIdView, WebviewToHost } from './protocol';
 import { getVsCodeApi, type VsCodeApi } from '../_shared/vscodeApi';
+import { fmtTime } from '../../utils/displayFormat';
 
 type VsApi = VsCodeApi<WebviewToHost>;
 const vscode = getVsCodeApi<WebviewToHost>();
@@ -102,7 +103,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   if (error) {
     dot.className = paused ? 'dot paused' : 'dot err';
     errorEl.textContent = error;
-    statusEl.textContent = new Date(ts).toLocaleTimeString() + (paused ? ' (' + L.paused + ')' : '');
+    statusEl.textContent = fmtTime(ts) + (paused ? ' (' + L.paused + ')' : '');
     killWaitBtn.disabled = true;
     killBlockerBtn.disabled = true;
     return;
@@ -120,7 +121,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
     bl.length > 0 ? L.killBlockers + ' (' + bl.length + ')' : L.killBlockers;
   killBlockerBtn.classList.toggle('has-deadlock', bl.some((b) => b.fromCycle));
   const waitHint = wc > 0 ? ' — ' + L.waiting.replace('{0}', String(wc)) : '';
-  statusEl.textContent = `${threads.length} ${L.items}${waitHint} — ${new Date(ts).toLocaleTimeString()}${paused ? ' (' + L.paused + ')' : ''}`;
+  statusEl.textContent = `${threads.length} ${L.items}${waitHint} — ${fmtTime(ts)}${paused ? ' (' + L.paused + ')' : ''}`;
 
   renderGroups(groups ?? [], cycleIds ?? []);
 

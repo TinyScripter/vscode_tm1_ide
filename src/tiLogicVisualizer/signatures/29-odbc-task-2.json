@@ -15,9 +15,14 @@
       "servershutdown",
       {
         "name": "ServerShutdown",
-        "minParams": 0,
-        "maxParams": 0,
-        "params": [],
+        "minParams": 1,
+        "maxParams": 1,
+        "params": [
+          {
+            "name": "SaveData",
+            "type": "numeric"
+          }
+        ],
         "returnType": "void",
         "deprecatedInV12": true
       }

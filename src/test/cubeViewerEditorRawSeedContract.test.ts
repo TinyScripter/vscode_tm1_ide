@@ -43,6 +43,11 @@ vi.hoisted(() => {
 vi.mock('../webviewClient/cubeViewerMonaco/vscodeApi', () => ({
   vscode: { postMessage: vi.fn() },
 }));
+// Enter commits and moves the selection down (w-kbd-F2); the move walks the real grid DOM.
+vi.mock('../webviewClient/cubeViewerMonaco/selection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../webviewClient/cubeViewerMonaco/selection')>()),
+  moveSelection: vi.fn(),
+}));
 vi.mock('../webviewClient/cubeViewerMonaco/dom', () => ({
   getRefs: vi.fn(),
   showToast: vi.fn(),
@@ -58,6 +63,7 @@ vi.mock('../webviewClient/cubeViewerMonaco/actions', () => ({
 
 import { state } from '../webviewClient/cubeViewerMonaco/state';
 import { startEdit, cancelEdit } from '../webviewClient/cubeViewerMonaco/editor';
+import { moveSelection } from '../webviewClient/cubeViewerMonaco/selection';
 import { planPaste } from '../webviewClient/cubeViewerMonaco/pasteGridPure';
 
 /** Minimal `<td>` substitute: dataset + classList.contains + appendChild recording
@@ -112,8 +118,10 @@ describe('cube viewer editor — raw value seed and dot decimal on write (revert
     const { td, getInput } = makeTd(0, 0, '1.234,50');
     startEdit(td);
     // Via the real Enter path that `startEdit` has wired.
-    getInput().onkeydown!({ key: 'Enter', preventDefault: () => {} });
+    getInput().onkeydown!({ key: 'Enter', preventDefault: () => {}, stopPropagation: () => {} });
     expect(sendCellEditSpy).not.toHaveBeenCalled();
+    // Enter ends the edit and moves down one row, also when nothing changed.
+    expect(moveSelection).toHaveBeenCalledWith(1, 0);
   });
 
   it('changed to "1234.6" writes numeric 1234.6 (no ×1000, no string)', () => {
@@ -122,7 +130,7 @@ describe('cube viewer editor — raw value seed and dot decimal on write (revert
     startEdit(td);
     const input = getInput();
     input.value = '1234.6';
-    input.onkeydown!({ key: 'Enter', preventDefault: () => {} });
+    input.onkeydown!({ key: 'Enter', preventDefault: () => {}, stopPropagation: () => {} });
     expect(sendCellEditSpy).toHaveBeenCalledTimes(1);
     expect(sendCellEditSpy.mock.calls[0][0].value).toBe(1234.6);
   });

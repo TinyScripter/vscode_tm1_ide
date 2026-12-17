@@ -116,7 +116,7 @@
       {
         "name": "DimensionElementComponentAdd",
         "minParams": 4,
-        "maxParams": 4,
+        "maxParams": 5,
         "params": [
           {
             "name": "DimensionName",

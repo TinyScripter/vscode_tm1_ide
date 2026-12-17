@@ -78,7 +78,7 @@
       "attrsl",
       {
         "name": "AttrSL",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": 4,
         "params": [
           {
@@ -168,7 +168,7 @@
       {
         "name": "ElementAttrPutN",
         "minParams": 5,
-        "maxParams": 7,
+        "maxParams": 6,
         "params": [
           {
             "name": "Value",
@@ -191,12 +191,8 @@
             "type": "string"
           },
           {
-            "name": "LocaleOrPassSecurity",
-            "type": "any"
-          },
-          {
-            "name": "PassSecurity",
-            "type": "any"
+            "name": "LocaleCode",
+            "type": "string"
           }
         ],
         "returnType": "void"

@@ -198,9 +198,10 @@ export function renderGrid(matrix: MatrixData): void {
     const to      = Math.min(rowIdx.length, startRow + visible + VIRT_BUFFER);
 
     // Paged mode: scrolling into not-yet-loaded rows triggers a server cell page.
-    // Reached the bottom of the loaded rows → stream the next contiguous page,
-    // which grows _loadedRowMax and (on re-render) extends the scrollbar.
-    if (state.paged && !state._cellPagePending && to >= rowIdx.length && state._loadedRowMax < state.totalRows) {
+    // Two screens before the bottom of the loaded rows → stream the next
+    // contiguous page, so it is usually there before the user arrives; it grows
+    // _loadedRowMax and (on re-render) extends the scrollbar.
+    if (state.paged && !state._cellPagePending && to + 2 * visible >= rowIdx.length && state._loadedRowMax < state.totalRows) {
       state._cellPagePending = true;
       vscode.postMessage({
         type: 'fetchCellPage', startRow: state._loadedRowMax, rowCount: CELL_PAGE_ROWS_CLIENT,

@@ -113,6 +113,7 @@ export function buildDimensionBrowserBody(t: L10nMap, ic: BodyIconRenderer = NO_
          of the trail (\`vwBaseMembers\`/\`vwBaseAll\`) — one thing, one name. -->
     <button id="vw-btn-base-members" style="display:none" title="${t.vwBaseMembersTitle}">${t.vwBaseMembers}</button>
     <button id="vw-btn-base-all" style="display:none" title="${t.vwBaseAllTitle}">${t.vwBaseAll}</button>
+    <button id="vw-btn-base-empty" style="display:none" title="${t.vwBaseEmptyTitle}">${t.vwBaseEmpty}</button>
     <button id="vw-btn-keep" style="display:none" disabled title="${t.vwKeepTitle}">${t.vwKeep}</button>
     <button id="vw-btn-remove" style="display:none" disabled title="${t.vwRemoveTitle}">${t.vwRemove}</button>
     <button id="vw-quick-n" style="display:none" title="${t.quickOnlyNTitle}" aria-label="${t.quickOnlyNTitle}">N</button>

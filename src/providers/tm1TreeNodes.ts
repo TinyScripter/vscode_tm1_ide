@@ -4,6 +4,18 @@ import { DYNAMIC_SUBSET_MARK } from '../utils/dynamicSubsetMark';
 /** Scheme of a server node's state address — for decoration only, never opened. */
 export const SERVER_STATE_SCHEME = 'tm1-server-state';
 
+/** Display name of a server category; logic keys on `categoryKey` (E2E w-de-F1). */
+export function categoryLabel(key: string): string {
+  switch (key) {
+    case 'Cubes': return vscode.l10n.t('Cubes');
+    case 'Dimensions': return vscode.l10n.t('Dimensions');
+    case 'Processes': return vscode.l10n.t('Processes');
+    case 'Chores': return vscode.l10n.t('Chores');
+    case 'Threads': return vscode.l10n.t('Threads');
+    default: return key;
+  }
+}
+
 /**
  * Discriminated union of all node types in the TM1 Object Explorer tree.
  */
@@ -156,7 +168,8 @@ export function getIconForNodeType(
     case 'workbench':
       return new vscode.ThemeIcon('save-all');
     case 'error':
-      return new vscode.ThemeIcon('error');
+      // `info`: a hint in place of an empty list, not a failure (w-nonadmin O1).
+      return new vscode.ThemeIcon(meta.info ? 'info' : 'error');
     case 'snippetsRoot':
       return iconPath(extensionUri, 'snippets');
     case 'snippet':
@@ -287,13 +300,13 @@ function getTooltipForNode(type: Tm1NodeType, label: string, meta: Record<string
         ? vscode.l10n.t('Planning Analytics Workspace — shows the TM1 databases it routes')
         : vscode.l10n.t('TM1 Admin Server — shows the instances registered with it')}`;
     case 'root':
-      return `Server: ${meta.serverName ?? label}`;
+      return vscode.l10n.t('Server: {0}', meta.serverName ?? label);
     case 'cube':
-      return `Cube: ${meta.cubeName ?? label}`;
+      return vscode.l10n.t('Cube: {0}', meta.cubeName ?? label);
     case 'dimension':
-      return `Dimension: ${meta.dimName ?? label}`;
+      return vscode.l10n.t('Dimension: {0}', meta.dimName ?? label);
     case 'process':
-      return `Process: ${meta.processName ?? label}`;
+      return vscode.l10n.t('Process: {0}', meta.processName ?? label);
     case 'processGroup':
       return vscode.l10n.t('Process group: {0}', meta.groupName ?? label);
     case 'controlGroup':
@@ -303,12 +316,12 @@ function getTooltipForNode(type: Tm1NodeType, label: string, meta: Record<string
     case 'chore':
       return vscode.l10n.t('Chore: {0} ({1})', meta.choreName ?? label, meta.active ? vscode.l10n.t('Active') : vscode.l10n.t('Inactive'));
     case 'thread':
-      return `Thread ${meta.threadId ?? ''}: ${meta.state ?? ''} — ${meta.user ?? ''}`;
+      return vscode.l10n.t('Thread {0}: {1} — {2}', meta.threadId ?? '', meta.state ?? '', meta.user ?? '');
     case 'error':
       return meta.message ?? label;
     case 'snippet':
       return [
-        `Trigger: ${meta.trigger ?? ''}`,
+        vscode.l10n.t('Trigger: {0}', meta.trigger ?? ''),
         meta.description ? `\n${meta.description}` : '',
         meta.bodyPreview ? `\n\n${meta.bodyPreview}` : '',
       ].join('');
@@ -345,6 +358,20 @@ let _impersonationResolver: (serverId: string) => boolean = () => false;
 export function setImpersonationResolver(fn: (serverId: string) => boolean): void {
   _impersonationResolver = fn;
 }
+
+/**
+ * What the connected user may do on this server (E2E w-nonadmin):
+ * `security` = use the security tools (F3), `model` = create processes, which
+ * the Bedrock entries need (O3). Injected like the resolvers above; the
+ * default (and an unknown role) allows everything.
+ */
+export interface NodeRights { security: boolean; model: boolean }
+let _rightsResolver: (serverId: string) => NodeRights = () => ({ security: true, model: true });
+export function setRightsResolver(fn: (serverId: string) => NodeRights): void {
+  _rightsResolver = fn;
+}
+const SECURITY_MENU_NODES: ReadonlySet<Tm1NodeType> = new Set<Tm1NodeType>(
+  ['serverRoot', 'category', 'processGroup', 'dimension', 'hierarchy', 'cubeDimension', 'cube']);
 
 /**
  * TM1 control objects (`}Clients`, `}Groups`, `}ElementAttributes_Product`, …)
@@ -457,6 +484,17 @@ export function buildContextValue(nodeType: Tm1NodeType, label: string, meta: Re
   // (tm1TreeDataProvider.ts sets the flags).
   if ((nodeType === 'category' || nodeType === 'processGroup') && meta.grouped === true) { cv = `${cv}.grouped`; }
   if (nodeType === 'category' && meta.ctlShown === true) { cv = `${cv}.ctlShown`; }
+  // `.nosec`: always LAST, and only on nodes whose security entries the user
+  // may not use. Every other menu on these node kinds tolerates it; the
+  // security entries do not. Guard: src/test/securityMenuWhenClauses.test.ts.
+  // `.ro` (before `.nosec`): only on the Processes category, where the Bedrock
+  // entries hang; they drop out on it, every other entry there tolerates it.
+  if (SECURITY_MENU_NODES.has(nodeType) && typeof meta.serverId === 'string'
+      && (nodeType !== 'serverRoot' || meta.connected === true)) {
+    const rights = _rightsResolver(meta.serverId);
+    if (nodeType === 'category' && meta.categoryKey === 'Processes' && !rights.model) { cv = `${cv}.ro`; }
+    if (!rights.security) { cv = `${cv}.nosec`; }
+  }
   return cv;
 }
 

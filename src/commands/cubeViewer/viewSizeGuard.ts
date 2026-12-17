@@ -10,6 +10,7 @@ import { judgeViewSize, subsetAllDimension, type AxisSize } from './viewSizeGuar
 import { isOk } from '../../tm1Rest/httpError';
 import { SIDE_READ_CAP_MS } from '../../tm1Rest/timeouts';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
+import { fmtNumber } from '../../utils/displayFormat';
 
 /**
  * Refuse to execute a saved NativeView whose axes are a provably unbounded cross
@@ -119,7 +120,7 @@ export async function assertViewExecutable(
         const verdict = judgeViewSize(rows, cols, suppressed, TUPLE_LIMIT);
         if (verdict.block) {
           const top = verdict.drivers.slice(0, 3)
-            .map((d) => `${d.dim} (${d.count.toLocaleString()})`).join(', ');
+            .map((d) => `${d.dim} (${fmtNumber(d.count)})`).join(', ');
           message = vscode.l10n.t(
             'View "{0}" cannot be displayed: its axes span {1} combinations with empty suppression switched off. Largest dimensions: {2}. Switch suppression on in the view or restrict the axes.',
             viewName,
@@ -165,7 +166,7 @@ export async function assertLayoutExecutable(
     const verdict = judgeViewSize(rows, cols, suppressed, TUPLE_LIMIT);
     if (verdict.block) {
       const top = verdict.drivers.slice(0, 3)
-        .map((d) => `${d.dim} (${d.count.toLocaleString()})`).join(', ');
+        .map((d) => `${d.dim} (${fmtNumber(d.count)})`).join(', ');
       message = vscode.l10n.t(
         'This layout cannot be displayed: its axes span {0} combinations with empty suppression switched off. Largest dimensions: {1}. Switch suppression on or restrict the axes.',
         verdict.tuples === Number.MAX_SAFE_INTEGER ? '> 9 quadrillion' : String(verdict.tuples),

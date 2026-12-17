@@ -304,8 +304,8 @@ export function renderHtml(snap: ConfigSnapshot, serverName: string, webview?: v
 `;
   const body = `
 <header>
-  <h1>TM1 Konfiguration — ${escapeHtml(serverName)}</h1>
-  <button id="reload" class="icon-btn" title="${vscode.l10n.t('Reload configuration')}">${icons.refreshLight ? `<img class="btn-icon light-only" src="${icons.refreshLight}" alt=""><img class="btn-icon dark-only" src="${icons.refreshDark}" alt="">` : ''}Reload</button>
+  <h1>${escapeHtml(vscode.l10n.t('TM1 Configuration — {0}', serverName))}</h1>
+  <button id="reload" class="icon-btn" title="${vscode.l10n.t('Reload configuration')}">${icons.refreshLight ? `<img class="btn-icon light-only" src="${icons.refreshLight}" alt=""><img class="btn-icon dark-only" src="${icons.refreshDark}" alt="">` : ''}${vscode.l10n.t('Reload')}</button>
   <button id="save" class="icon-btn" disabled title="${vscode.l10n.t('Save changes')}">${icons.saveLight ? `<img class="btn-icon light-only" src="${icons.saveLight}" alt=""><img class="btn-icon dark-only" src="${icons.saveDark}" alt="">` : ''}${vscode.l10n.t('Save')}</button>
 </header>
 <div class="filters">
@@ -315,7 +315,7 @@ export function renderHtml(snap: ConfigSnapshot, serverName: string, webview?: v
 </div>
 <div class="tabs" id="tabs">
   ${clusterList.map((c,i) => `<button data-cluster="${escapeHtml(c)}"${i===0?' class="active"':''}>${escapeHtml(capitalizeCluster(c))}</button>`).join('')}
-  <button data-cluster="__raw__">Raw JSON</button>
+  <button data-cluster="__raw__">${vscode.l10n.t('Raw JSON')}</button>
 </div>
 <main id="main"></main>
 `;

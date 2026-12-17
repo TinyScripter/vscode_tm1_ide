@@ -91,6 +91,8 @@ window.addEventListener('message', (e) => {
       break;
     case 'error':
       errorEl.textContent = msg.message;
+      // The rows never come, so the "Loading…" in the count must not stay beside the error.
+      if (countEl.textContent === t('loading')) { countEl.textContent = ''; }
       break;
   }
 });

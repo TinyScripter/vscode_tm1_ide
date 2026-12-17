@@ -280,10 +280,10 @@ const _elemPicklists = new Map<string, Record<string, string>>();
  * rest of the session. The cache is discarded when the connection is
  * disconnected (`disposePicklistCachesForServer`).
  *
- * NO `$filter=Attributes/Picklist ne ''` — on 11.8 the filter over a
- * complex type is silently ignored and the full list comes back regardless;
- * filtering therefore happens in code, after `Attributes` (a complex type,
- * arriving as a `{attrName: value}` object, not an array) has been read.
+ * NO `$filter=Attributes/Picklist ne ''` — on 11.8 that filter is silently
+ * ignored and the full list comes back regardless. `ne null` does filter
+ * (measured 2026-12-06, see the query below). The code still drops blank
+ * values itself, so a server that ignored the filter costs bytes, not results.
  *
  * Every error — status code or thrown exception — results in no entry for
  * the affected dimension, never a throw: a broken picklist query must never
@@ -336,7 +336,12 @@ export async function fetchElementPicklists(
       const attrName = names.map((a) => a.Name ?? '').find((n) => n.toLowerCase() === 'picklist');
       if (!attrName) { remember({}); return; }
 
-      const elemPath = `${hp}/Elements?$select=Name,Attributes`;
+      // Only the picklist attribute, only elements that carry one. Measured
+      // 2026-12-06 (50k elements, 11 attributes, every 10th with a list):
+      // 20.4 MB -> 0.68 MB on 11.8 and 12.5, identical map; a filter on a
+      // value no element has returned 0 rows, so the filter is really applied.
+      const elemPath = `${hp}/Elements?$select=Name,Attributes/${attrName}`
+        + `&$filter=${encodeURIComponent(`Attributes/${attrName} ne null`)}`;
       const els = await apiRequest('GET', elemPath, undefined, undefined, cfg);
       if (!isOk(els)) {
         skipped('the element list', els.statusCode); return;

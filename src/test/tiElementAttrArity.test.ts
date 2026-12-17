@@ -50,7 +50,9 @@ describe('ElementAttr* family — hierarchy slot (measured live 2026-08-12)', ()
       const sig = KNOWN_SIGNATURES.get(fn.toLowerCase()) ?? KNOWN_SIGNATURES.get(fn);
       expect(sig).toBeTruthy();
       expect(sig!.minParams).toBe(5);
-      expect(sig!.maxParams).toBe(7);
+      // ElementAttrPutN takes only a locale after the attribute; a seventh
+      // argument is refused (compile probe on 11.8 and 12, 2026-12-05).
+      expect(sig!.maxParams).toBe(fn === 'ElementAttrPutN' ? 6 : 7);
       expect((sig!.params ?? []).slice(0, 5).map((p) => p.name))
         .toEqual(['Value', 'DimensionName', 'HierarchyName', 'ElementName', 'AttributeName']);
     });

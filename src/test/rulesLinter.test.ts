@@ -567,10 +567,10 @@ describe('lintRules — multi-line continuation (no false positives)', () => {
   it('no missing-semicolon for multi-dim LHS with IF/DB expression spanning 4 lines', () => {
     // Regression: ['Dim1':'E1', 'Dim2':'E2'] = N: followed by IF(DB()@>0, DB(), DB());
     const code = [
-      "['Version':'Forecast', 'Kennzahl':'Ist_SWS'] = N:",
-      "  IF( DB('Dozentenauslastung', !Semester, !Dozent, !Fakultaet, 'Ist', 'Ist_SWS') @> 0,",
-      "    DB('Dozentenauslastung', !Semester, !Dozent, !Fakultaet, 'Ist', 'Ist_SWS'),",
-      "    DB('Dozentenauslastung', !Semester, !Dozent, !Fakultaet, 'Plan', 'Plan_SWS') );",
+      "['Version':'Forecast', 'Measure':'Actual'] = N:",
+      "  IF( DB('Owner_Load', !Period, !Owner, !Region, 'Ist', 'Actual') @> 0,",
+      "    DB('Owner_Load', !Period, !Owner, !Region, 'Ist', 'Actual'),",
+      "    DB('Owner_Load', !Period, !Owner, !Region, 'Plan', 'Planned') );",
       "FEEDERS;",
     ].join('\n');
     const diags = lintRules(code);
@@ -668,7 +668,7 @@ describe('lintRules — multi-line continuation (no false positives)', () => {
 
   it('no missing-semicolon when next line starts with minus', () => {
     const code = [
-      "['Bereich':'461319','Kennzahl':'h_VZP'] = N: ['ohne_Produktzuordnung', 'h / VZP_Bezahlt']",
+      "['Bereich':'461319','Measure':'h_VZP'] = N: ['ohne_Produktzuordnung', 'h / VZP_Bezahlt']",
       "                                              - ['h / VZP_VertrBedarf'];",
       "FEEDERS;",
     ].join('\n');
@@ -678,7 +678,7 @@ describe('lintRules — multi-line continuation (no false positives)', () => {
 
   it('no missing-semicolon when next line starts with star (multiplication)', () => {
     const code = [
-      "['Bereich':'461319','Kennzahl':'LeistBedarf'] = N: ['indirekte_VZP', 'Trainer_VZP']",
+      "['Bereich':'461319','Measure':'LeistBedarf'] = N: ['indirekte_VZP', 'Trainer_VZP']",
       "                                                 * ['h / VZP_Produktiv'];",
       "FEEDERS;",
     ].join('\n');
@@ -703,7 +703,7 @@ describe('lintRules — feeder-db-on-lhs', () => {
   it('flags DB() on LHS of single-line feeder', () => {
     const code = [
       "FEEDERS;",
-      "DB('Dozentenauslastung', !Sem, !Doz, !Fak, !Ver, 'Ist_SWS') => ['Kennzahl':'Lehrauftragskosten'];",
+      "DB('Owner_Load', !Sem, !Doz, !Fak, !Ver, 'Actual') => ['Measure':'Contract_Cost'];",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'feeder-db-on-lhs')).toHaveLength(1);
@@ -713,8 +713,8 @@ describe('lintRules — feeder-db-on-lhs', () => {
   it('flags DB() on LHS of multi-line feeder (DB on first line, => on next)', () => {
     const code = [
       "FEEDERS;",
-      "DB('Dozentenauslastung', !Semester, !Dozent, !Fakultaet, !Version, 'Ist_SWS')",
-      "  => ['Kennzahl':'Lehrauftragskosten'];",
+      "DB('Owner_Load', !Period, !Owner, !Region, !Version, 'Actual')",
+      "  => ['Measure':'Contract_Cost'];",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'feeder-db-on-lhs')).toHaveLength(1);
@@ -724,7 +724,7 @@ describe('lintRules — feeder-db-on-lhs', () => {
   it('no false positive when DB() is on RHS of feeder', () => {
     const code = [
       "FEEDERS;",
-      "['Kennzahl':'Ist_SWS'] => DB('Dozentenauslastung', !Sem, !Doz, !Fak, !Ver, 'Ist_SWS');",
+      "['Measure':'Actual'] => DB('Owner_Load', !Sem, !Doz, !Fak, !Ver, 'Actual');",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'feeder-db-on-lhs')).toHaveLength(0);
@@ -733,7 +733,7 @@ describe('lintRules — feeder-db-on-lhs', () => {
   it('no false positive when DB() is in RHS of multi-line feeder', () => {
     const code = [
       "FEEDERS;",
-      "['Kennzahl':'Ist_SWS']",
+      "['Measure':'Actual']",
       "  => DB('Cube', !Dim1, !Dim2);",
     ].join('\n');
     const diags = lintRules(code);
@@ -744,8 +744,8 @@ describe('lintRules — feeder-db-on-lhs', () => {
     // Regression: DB(...)\n  => [...]; should give feeder-db-on-lhs but NOT missing-semicolon
     const code = [
       "FEEDERS;",
-      "DB('Dozentenauslastung', !Semester, !Dozent, !Fakultaet, !Version, 'Ist_SWS')",
-      "  => ['Kennzahl':'Lehrauftragskosten'];",
+      "DB('Owner_Load', !Period, !Owner, !Region, !Version, 'Actual')",
+      "  => ['Measure':'Contract_Cost'];",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'missing-semicolon')).toHaveLength(0);
@@ -755,8 +755,8 @@ describe('lintRules — feeder-db-on-lhs', () => {
   it('no missing-semicolon when valid [..] LHS is on separate line from =>', () => {
     const code = [
       "FEEDERS;",
-      "['Kennzahl':'Ist_SWS']",
-      "  => ['Kennzahl':'Lehrauftragskosten'];",
+      "['Measure':'Actual']",
+      "  => ['Measure':'Contract_Cost'];",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'missing-semicolon')).toHaveLength(0);
@@ -879,7 +879,7 @@ describe('lintRules — feeder-missing-comma', () => {
   it('no false positive on `] =>` (arrow after target close)', () => {
     const code = [
       "FEEDERS;",
-      "['Kennzahl':'Ist_SWS'] => ['X':'Y'];",
+      "['Measure':'Actual'] => ['X':'Y'];",
     ].join('\n');
     const diags = lintRules(code);
     expect(diags.filter(d => d.ruleId === 'feeder-missing-comma')).toHaveLength(0);
@@ -929,7 +929,8 @@ describe('validateBracketRefSyntax (improved hint)', () => {
   it('names the offending part when a single dim-spec is malformed', () => {
     const err = validateBracketRefSyntax("'Budget', 'PK_ValueFields':'Betrag'");
     expect(err).not.toBeNull();
-    expect(err!.messageArgs).toContain("'Budget'");
+    // Bare name: the message key brings the quotes, so ''Budget'' is not shown (E2E x-F5).
+    expect(err!.messageArgs).toEqual(['Budget']);
     // 'Budget' is unqualified, not malformed — mixing both forms is valid TM1.
     expect(err!.kind).toBe('unqualified');
     expect(err!.messageKey).toMatch(/without its dimension/);
@@ -979,5 +980,25 @@ describe('Semicolon on its own line', () => {
     const diags = lintRules(code);
     // Line 4 (0-based 3) is genuinely broken and must still be flagged.
     expect(diags.filter(d => d.ruleId === 'parse-error').map(d => d.line)).toEqual([3]);
+  });
+});
+
+// Measured on 11.8, 2026-12-05 (throwaway cube): without SKIPCHECK; an N: rule
+// and its consolidation both calculate with no feeder; a rule after FEEDERS;
+// is refused by tm1.CheckRules ('missing "=>"').
+describe('lintRules — feeders rules follow the measured server behaviour', () => {
+  const ids = (code: string) => lintRules(code).map(d => d.ruleId);
+
+  it('no-feeders-section stays silent without SKIPCHECK;', () => {
+    expect(ids("['a'] = N: 1;\n")).not.toContain('no-feeders-section');
+  });
+
+  it('no-feeders-section fires with SKIPCHECK; and no FEEDERS;', () => {
+    expect(ids("SKIPCHECK;\n['a'] = N: 1;\n")).toContain('no-feeders-section');
+  });
+
+  it('rule-after-feeders is an error', () => {
+    const d = lintRules("SKIPCHECK;\nFEEDERS;\n['a'] = N: 2;\n").find(x => x.ruleId === 'rule-after-feeders');
+    expect(d?.severity).toBe('error');
   });
 });

@@ -70,6 +70,9 @@ export const LOG_NAME_RE = /^TM1ProcessError_[A-Za-z0-9.-]+_[A-Za-z0-9_.-]+\.log
  */
 export const V12_LOG_NAME_RE = /^tm1ide_dspreview_[A-Za-z0-9_.-]+\.txt$/;
 
+/** Prefix of the preview runs' process names; `runInlinePreview` makes each unique. */
+export const ASCII_PREVIEW_PROC_NAME = '}tm1ide_dspreview';
+
 /**
  * Build the inline throwaway process for a server-side ASCII preview, run via
  * `POST ExecuteProcessWithReturn`. Nothing is persisted on the server — the
@@ -96,7 +99,7 @@ export const V12_LOG_NAME_RE = /^tm1ide_dspreview_[A-Za-z0-9_.-]+\.txt$/;
  *                  inject TI code into the transient process.
  * @throws When `logName` does not match {@link LOG_NAME_RE}.
  */
-export function buildServerPreviewProcess(filePath: string, maxLines: number, logName: string, opts: { v12?: boolean } = {}): {
+export function buildServerPreviewProcess(filePath: string, maxLines: number, logName: string, opts: { v12?: boolean; processName?: string } = {}): {
   Process: {
     Name: string;
     PrologProcedure: string;
@@ -132,7 +135,7 @@ export function buildServerPreviewProcess(filePath: string, maxLines: number, lo
     'ENDIF;';
   return {
     Process: {
-      Name: '}tm1ide_dspreview',
+      Name: opts.processName ?? ASCII_PREVIEW_PROC_NAME,
       PrologProcedure: '#\r\nnR = 0;',
       MetadataProcedure: metadata,
       DataProcedure: '#',

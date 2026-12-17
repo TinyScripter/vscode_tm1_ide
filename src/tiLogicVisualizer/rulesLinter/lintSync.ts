@@ -78,12 +78,15 @@ export function lintRules(text: string): RulesLintDiagnose[] {
   const ast = parseRules(text);
   const diags: RulesLintDiagnose[] = [];
 
-  if (ast.feedersCount === 0) {
+  // Only with SKIPCHECK; — without it TM1 calculates every rule and rolls it up
+  // unfed (measured 11.8, 2026-12-05: N: rule 5, consolidation 5; with
+  // SKIPCHECK; and no feeder the consolidation stays empty).
+  if (ast.feedersCount === 0 && ast.lines.some(l => l.isSkipcheck)) {
     const hasContent = ast.lines.some(l => !l.isBlank && !l.isComment && !l.isSkipcheck && !l.isFeedstrings && !l.isUndefvals);
     if (hasContent) {
       diags.push({
         line: 0,
-        messageKey: 'No FEEDERS; block found. Without feeders no rules are calculated.',
+        messageKey: 'No FEEDERS; block found. With SKIPCHECK; consolidations skip every unfed rule value.',
         severity: 'warning',
         ruleId: 'no-feeders-section',
       });
@@ -284,7 +287,7 @@ export function lintRules(text: string): RulesLintDiagnose[] {
           diags.push({
             line: l.lineIndex,
             messageKey: 'Rule line (C:/N:/S:) after FEEDERS; — rules belong before the FEEDERS block.',
-            severity: 'warning',
+            severity: 'error',
             ruleId: 'rule-after-feeders',
           });
         }

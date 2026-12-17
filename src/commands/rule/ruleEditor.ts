@@ -1,22 +1,24 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { detachToNewWindow } from '../../webviews/detachPanel';
 import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import * as vscode from 'vscode';
 import { apiRequest } from '../../tm1Client';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { identityTag } from '../../tm1Rest/transport/session';
 import {
-  getCubeRules, updateCubeRules,
+  getCubeRules, getCubeRulesWithEtag, updateCubeRules,
   getCubeDimensionNames, listCubes,
 } from '../../tm1Rest/cubeApi';
+import { isSaveConflict } from '../../tm1Rest/httpError';
 import { getRuleEditorMonacoHtml } from './ruleEditorMonacoWebview';
 import { isV12Active } from '../../utils/v12Mode';
-import { lintRules, lintRulesServer } from '../../tiLogicVisualizer/rulesLinter';
+import { lintRules, lintRulesServer, forgetRulesLintServerData } from '../../tiLogicVisualizer/rulesLinter';
 import { localizeLintDiagnostics } from '../../providers/lintLocalize';
-import { fetchNames } from '../../providers/fetchNames';
+import { fetchNames, onNamesChanged } from '../../providers/fetchNames';
 import { qualifyElements } from '../../elementQualifier/qualifyElements';
 import { buildCubeElementIndex, invalidateCubeIndex } from '../../elementQualifier/cubeElementIndex';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { loadRuleFormatConfig, saveRuleFormatConfig } from '../../providers/ruleFormatConfigStore';
 import { loadRulesLintConfig, saveRulesLintConfig } from './rulesLintConfigStore';
 import { applyRulesLintConfig, type RulesLintConfig } from '../../tiLogicVisualizer/rulesLinter/ruleConfig';
@@ -24,7 +26,7 @@ import type { RuleFormatConfig } from '../../tiLogicVisualizer/formatRulesText';
 import { listElementAttributeNames } from '../../tm1Rest/dimensionApi';
 import { openAreaDbBuilder } from './areaDbBuilder';
 import { parkRuleDraft, offerRuleDraftRecovery, clearRuleDraft } from './ruleDraftStore';
-import { errMsg } from '../../utils/errMsg';
+import { errMsg, rawErrMsg } from '../../utils/errMsg';
 import { registerWindow, unregisterWindow } from '../../workbench/windowRegistry';
 import type {
   HostToWebview,
@@ -42,19 +44,37 @@ export async function fetchRules(cubeName: string, config: Tm1Config): Promise<s
   try {
     return await getCubeRules(config, cubeName);
   } catch (err) {
-    if (/HTTP 404/.test(errMsg(err))) { return ''; }
+    if (/HTTP 404/.test(rawErrMsg(err))) { return ''; }
     throw err;
   }
 }
 
-export async function saveRules(cubeName: string, rulesText: string, config: Tm1Config): Promise<void> {
-  await updateCubeRules(config, cubeName, rulesText, vscode.l10n.t('Failed to save rules'));
+/** Saves the rules; with `ifMatch` a stale ETag throws HTTP 412. Returns the new ETag. */
+export async function saveRules(cubeName: string, rulesText: string, config: Tm1Config, ifMatch?: string): Promise<string | undefined> {
+  return updateCubeRules(config, cubeName, rulesText, vscode.l10n.t('Failed to save rules'), ifMatch);
 }
+
+/** The rules as the server holds them, with the ETag that guards a save on top of them. */
+interface ServerRules { text: string; etag?: string }
+
+async function fetchServerRules(cubeName: string, config: Tm1Config): Promise<ServerRules> {
+  try {
+    const { rules, etag } = await getCubeRulesWithEtag(config, cubeName);
+    return { text: rules, etag };
+  } catch (err) {
+    if (/HTTP 404/.test(rawErrMsg(err))) { return { text: '' }; }
+    throw err;
+  }
+}
+
+const sameRules = (a: string, b: string): boolean => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
 
 export class RuleEditorManager {
   private static _panels = new Map<string, vscode.WebviewPanel>();
   private static _extensionUri: vscode.Uri | undefined;
   private static _context: vscode.ExtensionContext | undefined;
+  /** Per open panel: look whether someone else saved the rules meanwhile (run on re-open). */
+  private static _recheck = new Map<string, () => Promise<void>>();
 
   static initialize(extensionUri: vscode.Uri, context?: vscode.ExtensionContext): void {
     this._extensionUri = extensionUri;
@@ -108,11 +128,13 @@ export class RuleEditorManager {
       if (revealLine) {
         postTo<HostToWebview>(existing.webview, { type: 'revealLine', line: revealLine });
       }
+      // Not awaited: the re-check may wait on a warning the user has not answered yet.
+      void this._recheck.get(panelKey)?.().catch(() => { /* best-effort: the next save still guards */ });
       return;
     }
 
     const extensionUri = this._extensionUri;
-    const serverLabel = formatServerLabel(config?.serverUrl, getServerNameByUrl);
+    const serverLabel = formatServerLabel(config);
     const panelTitle = serverLabel ? `${serverLabel} : ${cubeName} — Rules` : `${cubeName} — Rules`;
     const panel = vscode.window.createWebviewPanel(
       'tm1RuleEditor',
@@ -132,6 +154,7 @@ export class RuleEditorManager {
     );
     setPanelIcon(panel, 'tm1RuleEditor');
     muteWebviewOnDispose(panel);
+    detachToNewWindow(panel);
 
     this._panels.set(panelKey, panel);
     registerWindow({
@@ -148,6 +171,7 @@ export class RuleEditorManager {
     panel.onDidDispose(() => {
       unregisterWindow(panel);
       this._panels.delete(panelKey);
+      this._recheck.delete(panelKey);
       void parkRuleDraft(draftMemento, draftKey, cubeName, latestCode, dirty, Date.now());
     });
     panel.webview.html = getRuleEditorMonacoHtml(panel.webview, extensionUri, isV12Active(config));
@@ -156,6 +180,35 @@ export class RuleEditorManager {
 
     // Fetch rules up-front; initData is sent only after the webview signals `monacoReady`.
     let rulesText = '';
+    // Save guard (E2E w-conc-F1): the server version this editor builds on. A
+    // save sends its ETag as If-Match; 412 = someone else saved meanwhile.
+    let server: ServerRules | undefined;
+    /** The server version the merge dialog was opened with; a save resolved against it adopts it. */
+    let pending: ServerRules | undefined;
+    let disposed = false;
+    panel.onDidDispose(() => { disposed = true; });
+
+    const openConflict = (theirs: ServerRules): void => {
+      pending = theirs;
+      post(panel, { type: 'conflictOpen', cubeName, etag: theirs.etag ?? '', base: server?.text ?? '', server: theirs.text });
+    };
+
+    /** Save on top of `server`. A 412 whose server text still equals the base only moved the ETag: retried once. */
+    const guardedSave = async (text: string): Promise<'saved' | 'conflict'> => {
+      try {
+        server = { text, etag: await saveRules(cubeName, text, config, server?.etag) };
+        return 'saved';
+      } catch (err) {
+        if (!isSaveConflict(err)) { throw err; }
+      }
+      const theirs = await fetchServerRules(cubeName, config);
+      if (server && sameRules(theirs.text, server.text)) {
+        server = { text, etag: await saveRules(cubeName, text, config, theirs.etag) };
+        return 'saved';
+      }
+      if (!disposed) { openConflict(theirs); }
+      return 'conflict';
+    };
     let initialLintDiags: ReturnType<typeof lintRules> = [];
     let cubeDimensions: string[] = [];
 
@@ -194,6 +247,27 @@ export class RuleEditorManager {
     // would still fire a REST call against an already-disposed panel after
     // closing.
     panel.onDidDispose(() => clearTimeout(serverLintTimer));
+    const scheduleServerLint = (delayMs: number): void => {
+      clearTimeout(serverLintTimer);
+      serverLintTimer = setTimeout(() => {
+        if (!panel.visible) { return; }
+        const codeAtTimeout = latestCode;
+        lintRulesServer(codeAtTimeout, boundApi, cacheScope(config)).then(serverDiags => {
+          const all = applyRulesLintConfig(
+            [...lintRules(codeAtTimeout), ...serverDiags],
+            loadRulesLintConfig(serverKey),
+          );
+          postTo<HostToWebview>(panel.webview, { type: 'lintResults', diagnostics: localizeLintDiagnostics(all) });
+        }).catch(() => { /* no server connection */ });
+      }, delayMs);
+    };
+    // The server lint runs on a keystroke only: a cube created while its
+    // "not found" warning showed kept the warning until the editor was reopened.
+    const offNamesChanged = onNamesChanged((endpoint, url) => {
+      if (!RULE_LINTED_LISTS.has(endpoint) || (url && url !== config.serverUrl)) { return; }
+      if (rulesDataLoaded) { scheduleServerLint(500); }
+    });
+    panel.onDidDispose(offNamesChanged);
 
     // Single message listener, attached BEFORE the awaited fetch below so an
     // early `monacoReady` is never lost.
@@ -263,6 +337,11 @@ export class RuleEditorManager {
         case 'save': {
           try {
             const text = msg.rulesText as string;
+            // Saved from the merge dialog: from now on the editor builds on the version it showed.
+            if (pending && msg.resolvedEtag && msg.resolvedEtag === pending.etag) {
+              server = pending;
+              pending = undefined;
+            }
             // Through the config filter: a rule the user switched off must not
             // block saving either.
             const errorCount = applyRulesLintConfig(lintRules(text), loadRulesLintConfig(serverKey))
@@ -303,7 +382,10 @@ export class RuleEditorManager {
                 vscode.window.showWarningMessage(vscode.l10n.t('Rules were saved without the server check: {0}.', errMsg(checkErr)));
               }
             }
-            await saveRules(cubeName, text, config);
+            if (await guardedSave(text) === 'conflict') {
+              postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
+              break;
+            }
             if (config) {
               const { mirrorRulesAfterSave } = await import('../git/mirror');
               void mirrorRulesAfterSave(cubeName, text, config);
@@ -371,18 +453,7 @@ export class RuleEditorManager {
           const syncDiags = applyRulesLintConfig(lintRules(code), loadRulesLintConfig(serverKey));
           postTo<HostToWebview>(panel.webview, { type: 'lintResults', diagnostics: localizeLintDiagnostics(syncDiags) });
 
-          clearTimeout(serverLintTimer);
-          serverLintTimer = setTimeout(() => {
-            const codeAtTimeout = latestCode;
-            lintRulesServer(codeAtTimeout, boundApi, cacheScope(config)).then(serverDiags => {
-              if (!panel.visible) { return; }
-              const all = applyRulesLintConfig(
-                [...lintRules(codeAtTimeout), ...serverDiags],
-                loadRulesLintConfig(serverKey),
-              );
-              postTo<HostToWebview>(panel.webview, { type: 'lintResults', diagnostics: localizeLintDiagnostics(all) });
-            }).catch(() => { /* no server connection */ });
-          }, 1200);
+          scheduleServerLint(1200);
           break;
         }
 
@@ -402,7 +473,8 @@ export class RuleEditorManager {
     // sendRuleInitData() once both the fetch has completed and `monacoReady`
     // has arrived (order-independent).
     try {
-      rulesText = await fetchRules(cubeName, config);
+      server = await fetchServerRules(cubeName, config);
+      rulesText = server.text;
 
       // A previous panel was closed with unsaved rules: offer them back before
       // the server version reaches the webview. Declining discards the draft,
@@ -425,6 +497,28 @@ export class RuleEditorManager {
       rulesDataLoaded = true;
       latestCode = rulesText;
       sendRuleInitData();
+
+      // Re-open of this panel: a clean editor takes over what someone else
+      // saved; one with unsaved work is told and can compare.
+      RuleEditorManager._recheck.set(panelKey, async () => {
+        const base = server;
+        if (!base?.etag || disposed) { return; }
+        const theirs = await fetchServerRules(cubeName, config).catch(() => undefined);
+        if (!theirs?.etag || theirs.etag === base.etag || server !== base || disposed) { return; }
+        if (sameRules(theirs.text, base.text)) { server = theirs; return; }
+        if (!dirty) {
+          server = theirs;
+          rulesText = theirs.text;
+          latestCode = theirs.text;
+          initialLintDiags = applyRulesLintConfig(lintRules(rulesText), loadRulesLintConfig(serverKey));
+          post(panel, { type: 'initData', cubeName, rulesText, lintDiags: initialLintDiags, cubeDimensions });
+          return;
+        }
+        const show = vscode.l10n.t('Show Changes');
+        const pick = await vscode.window.showWarningMessage(
+          vscode.l10n.t('"{0}" was saved on the server by someone else since you opened it.', cubeName), show);
+        if (pick === show && !disposed) { openConflict(theirs); }
+      });
     } catch (err) {
       vscode.window.showErrorMessage(vscode.l10n.t('Failed to load TM1 rules: {0}', errMsg(err)));
       panel.dispose();
@@ -464,3 +558,7 @@ export class RuleEditorManager {
 }
 
 registerServerDisposer('ruleEditor', (url) => RuleEditorManager.disposePanelsForServer(url));
+
+/** The lists the rules server lint checks against; a change drops its kept answers, open editor or not. */
+const RULE_LINTED_LISTS = new Set(['Cubes', 'Dimensions']);
+onNamesChanged((endpoint, url) => { if (RULE_LINTED_LISTS.has(endpoint)) { forgetRulesLintServerData(url); } });

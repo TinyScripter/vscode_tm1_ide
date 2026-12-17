@@ -7,6 +7,8 @@ import type { CommandDeps, ProcessFetchResult } from './types';
 import { encodeODataKey } from '../../utils/odataKey';
 import { isOk, Tm1HttpError } from '../../tm1Rest/httpError';
 import { parseBody } from '../../tm1Rest/parseRest';
+import { listWeightedEdges } from '../../tm1Rest/dimensionApi';
+import type { DimElement } from '../../tiSimulator/types';
 
 export const CELL_WRITE_FUNC_NAMES: ReadonlySet<string> = new Set([
   'cellputn',
@@ -113,7 +115,7 @@ export async function fetchCubeDims(cfg: Tm1Config, cube: string): Promise<strin
 export async function fetchDimElements(
   cfg: Tm1Config,
   dim: string,
-): Promise<{ name: string; level: number; children?: string[] }[]> {
+): Promise<DimElement[]> {
   const select = '$select=Name,Level&$expand=Components($select=Name)';
   const paths = [
     `Dimensions('${encodeODataKey(dim)}')/Elements?${select}`,
@@ -128,7 +130,7 @@ export async function fetchDimElements(
         value?: { Name: string; Level: number; Components?: { Name: string }[] }[];
       }>(res);
       const elems = (parsed.value ?? []).map((e) => {
-        const out: { name: string; level: number; children?: string[] } = {
+        const out: DimElement = {
           name: e.Name,
           level: Number(e.Level) || 0,
         };
@@ -137,12 +139,25 @@ export async function fetchDimElements(
         }
         return out;
       });
-      if (elems.length > 0) return elems;
+      if (elems.length > 0) {
+        // Only consolidations have edges; a leaf-only dimension skips the read.
+        if (elems.some((e) => e.children)) attachEdgeWeights(elems, await listWeightedEdges(cfg, dim).catch(() => []));
+        return elems;
+      }
     } catch {
       /* try next path */
     }
   }
   return [];
+}
+
+/** ELWEIGHT reads the weight of an edge, which `Components` does not carry.
+ *  Best-effort — without edges the simulator assumes weight 1, as it did before. */
+function attachEdgeWeights(elems: DimElement[], edges: { parent: string; child: string; weight: number }[]): void {
+  const w = new Map(edges.map((x) => [`${x.parent}\u0000${x.child}`.toLowerCase(), x.weight]));
+  for (const e of elems) {
+    if (e.children) e.weights = e.children.map((c) => w.get(`${e.name}\u0000${c}`.toLowerCase()) ?? 1);
+  }
 }
 
 /** Fetch per-element attributes of a dimension as `{ <elem>: { <attr>: value } }`.

@@ -8,14 +8,14 @@ import type { WriteError } from '../../cubeViewer/cellWrite';
 import type { SpreadMethod } from '../../cubeViewer/spreadMethods';
 import { openDimensionBrowser } from '../dimension/dimensionBrowser';
 import { openCellTracePanel } from './cellTracePanel';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { MdxRunnerManager } from '../mdx/mdxRunner';
 import { _dimSelections, _activeInlineMdx, runSerializedRefresh, cubeViewerTitle, post } from './state';
 import { resolveStateReply } from '../workbench/stateAsk';
 import {
   _fetchAllViews, _fetchDimElementsTree, _fetchViewAxisConfig, _fetchSubtreeMemberNames,
 } from './fetch';
-import { handleCellEditMessage } from './cellEdit';
+import { handleCellEditMessage, handleCellEditBulk, readCellNow, cellStillHolds } from './cellEdit';
 import { handleSpreadMessage } from './spread';
 import { _saveCsvFile } from './csv';
 import {
@@ -41,6 +41,7 @@ import { sameElementSequence } from './dimSelectionKeyPure';
 import { refreshInlineMdx } from './view';
 import { hierKey, splitHierKey } from '../../utils/hierKeyPure';
 import { readElementFormats, writeElementFormats } from '../../tm1Rest/elementFormatApi';
+import { fmtNumber } from '../../utils/displayFormat';
 
 /**
  * Injected context for every cube-viewer message handler (A4 dispatch table).
@@ -109,7 +110,7 @@ function _setCurrentView(
 ): void {
   _panelViewState.set(panelKey, { viewName, isPrivate, titleOverride: false });
   _panelViewIdentity.set(panelKey, { viewName, isPrivate });
-  panel.title = cubeViewerTitle(formatServerLabel(config.serverUrl, getServerNameByUrl), cubeName, viewName);
+  panel.title = cubeViewerTitle(formatServerLabel(config), cubeName, viewName);
 }
 
 /**
@@ -299,7 +300,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       vscode.window.showWarningMessage(vscode.l10n.t('TM1: Cannot open MDX Runner — no server context.'));
       return;
     }
-    const label = getServerNameByUrl(config.serverUrl) ?? formatServerLabel(config.serverUrl, getServerNameByUrl) ?? config.serverUrl;
+    const label = formatServerLabel(config) ?? config.serverUrl;
     MdxRunnerManager.openWithMdx(config, label, mdx);
   },
 
@@ -433,7 +434,21 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     disposePicklistStateForServer(config.serverUrl);
   },
 
-  exportCsv: async (msg) => {
+  exportCsv: async (msg, { panel }) => {
+    // A paged view sends its counts while rows are missing: the CSV would hold
+    // only the loaded pages (E2E w-perf-F1, 500 of 2000 rows without a word).
+    if (msg.loadedRows !== undefined && msg.totalRows !== undefined) {
+      const loadAll = vscode.l10n.t('Load all rows');
+      const loadedOnly = vscode.l10n.t('Export loaded rows');
+      const pick = await vscode.window.showWarningMessage(
+        vscode.l10n.t('Only {0} of {1} rows are loaded. Load the remaining rows before the export?',
+          fmtNumber(msg.loadedRows), fmtNumber(msg.totalRows)),
+        { modal: true, detail: vscode.l10n.t('For a whole cube, "Export Cube Data…" in the cube\'s context menu writes the file without the grid.') },
+        loadAll, loadedOnly,
+      );
+      if (pick === loadAll) { post(panel, { type: 'exportLoadAll' }); return; }
+      if (pick !== loadedOnly) { return; }
+    }
     await _saveCsvFile(msg.csv, msg.cubeName);
   },
 
@@ -609,6 +624,21 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   cellEdit: async (msg, ctx) => {
     const { panel, cubeName, config } = ctx;
+    // Ctrl+Z: a colleague may have written the cell since (E2E w-conc-F3). An
+    // unreadable cell does not block the undo; a changed one asks first.
+    if (msg.undoExpect !== undefined) {
+      const now = await readCellNow(cubeName, msg.dimensions ?? [], msg.coordinates, config);
+      if (now !== undefined && !cellStillHolds(now, msg.undoExpect)) {
+        const undo = vscode.l10n.t('Undo anyway');
+        const pick = await vscode.window.showWarningMessage(
+          vscode.l10n.t('The cell was changed on the server since your edit (now {0}). Undo anyway?', String(now)),
+          { modal: true }, undo);
+        if (pick !== undo) {
+          post(panel, { type: 'undoCancelled', ri: msg.ri, ci: msg.ci });
+          return;
+        }
+      }
+    }
     const result = await handleCellEditMessage({
       cubeName,
       dimensions: msg.dimensions ?? [],
@@ -674,23 +704,10 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     const { panel, cubeName, config } = ctx;
     const targets = msg.targets ?? [];
     const dimensions = msg.dimensions ?? [];
-    let okCount = 0;
-    let firstError: { ri: number; ci: number; error: WriteError } | null = null;
-    // In order, and abort on the first error — like `spreadBulk`. There would
-    // be no rollback anyway: TM1 has no transactions, and the offsetting
-    // write would fail for the same reason.
-    for (const t of targets) {
-      const r = await handleCellEditMessage({
-        cubeName, dimensions, coordinates: t.coordinates, value: t.value,
-        ri: t.ri, ci: t.ci, config,
-        // Sent along by the webview PER TARGET (`bulkWrite.ts`) — the list in
-        // the rejection message belongs to EXACTLY this `t`, not to the first
-        // target in the batch (the delete path has no value pre-check that
-        // could catch the 285 before we do).
-        picklistDef: t.picklistDef ?? null,
-      });
-      if (r.ok) { okCount++; } else { firstError = { ri: r.ri, ci: r.ci, error: r.error }; break; }
-    }
+    // In order, and abort on the first error — like `spreadBulk`. `picklistDef`
+    // travels PER TARGET (`bulkWrite.ts`): the list in a rejection message
+    // belongs to exactly the cell that failed.
+    const { okCount, firstError } = await handleCellEditBulk({ cubeName, dimensions, targets, config });
     post(panel, {
       type: 'cellEditBulkResult',
       okCount, totalCount: targets.length,
@@ -717,6 +734,14 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     // host that pays for the payload, and the message is not validated at
     // runtime. Tuples follow the same window so headers and cells stay aligned.
     const rowCount = Math.min(msg.rowCount, rowsForCellBudget(cs.numCols));
+    // The structure stamp probe does not depend on the page: run it alongside
+    // the cells instead of after them (one round trip less per page).
+    // A failure surfaces in _buildAxisMeta, per dim; until then it must not count as unhandled.
+    const structs = cs.rowDims?.map(d => {
+      const p = getDimStructure(d, cs.config);
+      p.catch(() => undefined);
+      return p;
+    });
     try {
       const [page, tuples] = await Promise.all([
         _fetchCellPage(cs.id, msg.startRow, rowCount, cs.numCols, cs.config),
@@ -746,7 +771,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       // view was opened and apply to every row — per-page cell picklists
       // would have the same cellset size as the data and thus the same cost
       // that triggered this task in the first place (417 cells = 12.5 s).
-      const meta = cs.rowDims ? await _buildAxisMeta(cs.rowDims, tuples, cs.config) : undefined;
+      const meta = cs.rowDims ? await _buildAxisMeta(cs.rowDims, tuples, cs.config, undefined, structs) : undefined;
       // The trim is ANOTHER await — the check from above no longer covers the
       // window after it. So check again, or a page of a superseded cellset
       // would still slip out.

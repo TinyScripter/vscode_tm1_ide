@@ -19,7 +19,7 @@ import {
   removeEdgeFromDraft,
 } from './pure';
 import { directChildConsolidations } from './collapse';
-import { showContextMenu, type ContextMenuItem } from './contextMenu';
+import { showContextMenu, type ContextMenuItem } from '../_shared/contextMenu';
 import { buildDefaultMemberItems } from './defaultMemberMenu';
 import { getL10n, fmt } from '../_shared/l10n';
 import { writeClipboard } from '../_shared/clipboardWrite';

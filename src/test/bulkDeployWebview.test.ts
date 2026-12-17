@@ -43,7 +43,9 @@ vi.mock('../commands/serverManager', () => ({
   getServerNameByUrl: () => undefined,
 }));
 
-import { BulkDeployPanel, sameServer, targetOptions } from '../webviews/bulkDeployWebview';
+import { BulkDeployPanel, targetOptions } from '../webviews/bulkDeployWebview';
+import { sameInstance } from '../utils/serverUrl';
+import type { Tm1Config } from '../tm1Rest/transport/types';
 import { emptyCheck } from '../webviews/bulkDeployPure';
 
 const SRC = { serverUrl: 'http://quelle:1234' } as never;
@@ -92,18 +94,37 @@ beforeEach(() => {
 
 // ── Target = source (B5) ──────────────────────────────────────────────────────
 
-describe('sameServer', () => {
+describe('sameInstance', () => {
+  const v11 = (serverUrl: string, username = 'admin'): Tm1Config => ({ serverUrl, username } as Tm1Config);
+  const v12 = (serverUrl: string, database: string): Tm1Config => ({
+    serverUrl, username: 'u', authType: 'v12-basic', version: 'v12',
+    v12: { instance: 'tm1', database, authMode: 'basic-s2s', tm1User: 'u' },
+  } as Tm1Config);
+
   it('recognizes the same instance despite slash and spelling', () => {
-    expect(sameServer('http://TM1:1234/', 'http://tm1:1234')).toBe(true);
+    expect(sameInstance(v11('http://TM1:1234/'), v11('http://tm1:1234'))).toBe(true);
+  });
+
+  it('another user on the same instance is the same instance (E2E git-F6)', () => {
+    expect(sameInstance(v11('http://tm1:1234', 'a'), v11('http://tm1:1234', 'b'))).toBe(true);
   });
 
   it('distinguishes different ports', () => {
-    expect(sameServer('http://tm1:1234', 'http://tm1:5678')).toBe(false);
+    expect(sameInstance(v11('http://tm1:1234'), v11('http://tm1:5678'))).toBe(false);
+  });
+
+  it('v12: another database behind the same gateway URL is another target', () => {
+    expect(sameInstance(v12('http://gw:4444', 'a'), v12('http://gw:4444', 'b'))).toBe(false);
+    expect(sameInstance(v12('http://gw:4444', 'a'), v12('http://gw:4444/', 'a'))).toBe(true);
+  });
+
+  it('v11 against v12 on the same URL is not the same', () => {
+    expect(sameInstance(v11('http://gw:4444'), v12('http://gw:4444', 'a'))).toBe(false);
   });
 
   it('without a URL there is no equality — otherwise "unknown" would count as "equal"', () => {
-    expect(sameServer(undefined, 'http://tm1:1234')).toBe(false);
-    expect(sameServer('http://tm1:1234', undefined)).toBe(false);
+    expect(sameInstance(undefined, v11('http://tm1:1234'))).toBe(false);
+    expect(sameInstance(v11('http://tm1:1234'), undefined)).toBe(false);
   });
 });
 
@@ -111,12 +132,12 @@ describe('target list', () => {
   it('does not allow a SECOND profile on the same instance as a target', () => {
     // Exactly the case from B5: the profile id is different, the server is not.
     serverConfigs.set('srcAlias', { serverUrl: 'http://quelle:1234/' });
-    const targets = targetOptions('srcId', 'http://quelle:1234');
+    const targets = targetOptions('srcId', { serverUrl: 'http://quelle:1234' } as Tm1Config);
     expect(targets.map(t => t.id)).toEqual(['tgtId']);
   });
 
   it('accepts a real second server', () => {
-    expect(targetOptions('srcId', 'http://quelle:1234').map(t => t.id)).toEqual(['tgtId']);
+    expect(targetOptions('srcId', { serverUrl: 'http://quelle:1234' } as Tm1Config).map(t => t.id)).toEqual(['tgtId']);
   });
 });
 
@@ -204,6 +225,27 @@ describe('chore: existing or new', () => {
   });
 });
 
+// ── Parallel within a kind, kinds one after the other ─────────────────────
+
+describe('write order', () => {
+  it('runs objects of one kind side by side, but starts no view before every subset is written', async () => {
+    const log: string[] = [];
+    let running = 0, peak = 0;
+    deployOne.mockImplementation(async (item: { kind: string; name: string }) => {
+      log.push(`start ${item.kind}`);
+      peak = Math.max(peak, ++running);
+      await new Promise(r => setTimeout(r, 5));
+      running--;
+      log.push(`end ${item.kind}`);
+      return 'written';
+    });
+    const subsets = ['a', 'b', 'c'].map(n => ({ kind: 'subset', name: n, parent: 'D' }));
+    await send(deployMsg([{ kind: 'view', name: 'V', parent: 'C' }, ...subsets]));
+    expect(peak).toBe(3);
+    expect(log.indexOf('start view')).toBeGreaterThan(log.lastIndexOf('end subset'));
+  });
+});
+
 // ── Flattening (B6) ─────────────────────────────────────────────────────────
 
 describe('the ONE confirmation after flattening', () => {
@@ -228,13 +270,17 @@ describe('the ONE confirmation after flattening', () => {
     expect(deployOne.mock.calls[0][5]).toBe('all');
   });
 
-  it('"Skip these" passes `skip` through', async () => {
+  it('"Skip those" leaves an existing subset alone, whatever its source kind', async () => {
+    // A dynamic source never reached the `skip` check in saveSubset and
+    // overwrote the target anyway (E2E w-base-F1): the run skips it itself.
     readTargetInventory.mockResolvedValue(
       emptyInventory({ subsets: new Set(['region|region|top10']) }));
     vi.mocked(vscode.window.showWarningMessage)
       .mockResolvedValueOnce('Deploy' as never)
       .mockResolvedValueOnce('Skip those' as never);
-    await send(deployMsg([subset]));
+    await send(deployMsg([subset, { ...subset, name: 'Top20' }]));
+    expect(deployOne).toHaveBeenCalledTimes(1);
+    expect(deployOne.mock.calls[0][0]).toMatchObject({ name: 'Top20' });
     expect(deployOne.mock.calls[0][5]).toBe('skip');
   });
 

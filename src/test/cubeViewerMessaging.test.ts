@@ -69,6 +69,7 @@ vi.mock('../commands/cubeViewer/fetch', () => ({
 }));
 vi.mock('../commands/cubeViewer/cellEdit', () => ({
   handleCellEditMessage: vi.fn(),
+  handleCellEditBulk: vi.fn(),
 }));
 vi.mock('../commands/cubeViewer/spread', () => ({
   handleSpreadMessage: vi.fn(),
@@ -109,6 +110,11 @@ vi.mock('../commands/cubeViewer/axisMeta', () => ({
   _buildAxisMeta: vi.fn(),
   levelsForSlice: vi.fn(),
 }));
+const STRUCT = { levels: new Map(), parents: { first: {}, all: {} } };
+vi.mock('../commands/cubeViewer/dimStructCache', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getDimStructure: vi.fn(async () => STRUCT),
+}));
 vi.mock('../commands/dimension/dimensionBrowser', () => ({
   openDimensionBrowser: vi.fn(),
 }));
@@ -129,7 +135,7 @@ import {
 import {
   _fetchDimElementsTree, _fetchSubtreeMemberNames, _fetchViewAxisSubsets, _fetchCubeDimensions,
 } from '../commands/cubeViewer/fetch';
-import { handleCellEditMessage } from '../commands/cubeViewer/cellEdit';
+import { handleCellEditMessage, handleCellEditBulk } from '../commands/cubeViewer/cellEdit';
 import { _fetchCellPage, _fetchTuplePage, CellsetNotFoundError } from '../commands/cubeViewer/cellset';
 import { levelsForSlice, _buildAxisMeta } from '../commands/cubeViewer/axisMeta';
 import { dropPanelCellset } from '../commands/cubeViewer/cellsetState';
@@ -742,7 +748,9 @@ describe('_handleMessage — cubeViewer', () => {
     const panel = makePanel();
     await call(panel, { type: 'fetchCellPage', startRow: 8333, rowCount: 300 });
 
-    expect(_buildAxisMeta).toHaveBeenCalledWith(['Konten'], tuples, CONFIG);
+    // The structure is asked for alongside the cells and handed over, not fetched after them.
+    expect(_buildAxisMeta).toHaveBeenCalledWith(['Konten'], tuples, CONFIG, undefined, [expect.any(Promise)]);
+    expect(await (_buildAxisMeta as ReturnType<typeof vi.fn>).mock.calls[0][4][0]).toBe(STRUCT);
     const page = (posted(panel) as any[]).filter((m) => m.type === 'cellPage').pop();
     expect(page.rowParentsDelta).toBeDefined();
     // One map per row dimension — the tuple width is the same number.
@@ -1198,127 +1206,40 @@ describe('_handleMessage — cubeViewer', () => {
 
   // ─── cellEditBulk ──────────────────────────────────────────────────────────
 
-  it('cellEditBulk writes all targets and reports the tally', async () => {
-    (handleCellEditMessage as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, ri: 0, ci: 0 });
+  // The batching, replay and per-target picklistDef live in
+  // `handleCellEditBulk` (tests in cubeViewer/cellEditHandler.test.ts); the
+  // handler only forwards the targets and posts the tally.
+  it('cellEditBulk forwards every target unchanged and reports the tally', async () => {
+    (handleCellEditBulk as ReturnType<typeof vi.fn>).mockResolvedValue({ okCount: 2, firstError: null });
     const panel = makePanel();
+    const targets = [
+      { ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: 0, picklistDef: 'static:1:2' },
+      { ri: 1, ci: 0, coordinates: ['B', 'Jan'], value: '' },
+    ];
     await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [
-        { ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: 5 },
-        { ri: 1, ci: 0, coordinates: ['B', 'Jan'], value: 50 },
-      ],
+      type: 'cellEditBulk', dimensions: ['Region', 'Month'], targets,
       rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
     });
+    expect(handleCellEditBulk).toHaveBeenCalledWith(expect.objectContaining({
+      cubeName: CUBE, dimensions: ['Region', 'Month'], targets,
+    }));
     expect(posted(panel)).toContainEqual(expect.objectContaining({
       type: 'cellEditBulkResult', ok: true, okCount: 2, totalCount: 2,
     }));
-
-    // Every target keeps its OWN coordinates/value/ri/ci — that is the
-    // whole difference to spreadBulk (one value for all targets).
-    const calls = (handleCellEditMessage as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls).toHaveLength(2);
-    expect(calls[0][0]).toEqual(expect.objectContaining({
-      cubeName: CUBE, dimensions: ['Region', 'Month'],
-      coordinates: ['A', 'Jan'], value: 5, ri: 0, ci: 0,
-    }));
-    expect(calls[1][0]).toEqual(expect.objectContaining({
-      cubeName: CUBE, dimensions: ['Region', 'Month'],
-      coordinates: ['B', 'Jan'], value: 50, ri: 1, ci: 0,
-    }));
   });
 
-  it('cellEditBulk — empty targets: no call, no refresh, tally 0/0', async () => {
+  it('cellEditBulk reports the first error with the tally before it', async () => {
+    const firstError = { ri: 1, ci: 0, error: { kind: 'security', message: 'no' } };
+    (handleCellEditBulk as ReturnType<typeof vi.fn>).mockResolvedValue({ okCount: 1, firstError });
     const panel = makePanel();
     await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [],
+      type: 'cellEditBulk', dimensions: ['Region', 'Month'],
+      targets: [0, 1, 2].map((ri) => ({ ri, ci: 0, coordinates: ['A', 'Jan'], value: ri })),
       rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
     });
-    expect(handleCellEditMessage).not.toHaveBeenCalled();
-    expect(runSerializedRefresh).not.toHaveBeenCalled();
     expect(posted(panel)).toContainEqual(expect.objectContaining({
-      type: 'cellEditBulkResult', ok: true, okCount: 0, totalCount: 0,
+      type: 'cellEditBulkResult', ok: false, okCount: 1, totalCount: 3, firstError,
     }));
-  });
-
-  it('cellEditBulk — falsy values (0 and empty string) survive unchanged', async () => {
-    (handleCellEditMessage as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, ri: 0, ci: 0 });
-    const panel = makePanel();
-    await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [
-        { ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: 0 },
-        { ri: 1, ci: 0, coordinates: ['B', 'Jan'], value: '' },
-      ],
-      rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
-    });
-    const calls = (handleCellEditMessage as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls[0][0]).toEqual(expect.objectContaining({ value: 0 }));
-    expect(calls[1][0]).toEqual(expect.objectContaining({ value: '' }));
-  });
-
-  it('cellEditBulk stops at the first error', async () => {
-    (handleCellEditMessage as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ ok: true, ri: 0, ci: 0 })
-      .mockResolvedValueOnce({ ok: false, ri: 1, ci: 0, error: { kind: 'security', message: 'no' } });
-    const panel = makePanel();
-    await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [
-        { ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: 5 },
-        { ri: 1, ci: 0, coordinates: ['B', 'Jan'], value: 50 },
-        { ri: 2, ci: 0, coordinates: ['C', 'Jan'], value: 11 },
-      ],
-      rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
-    });
-    expect(handleCellEditMessage).toHaveBeenCalledTimes(2); // the third target never attempted
-    expect(posted(panel)).toContainEqual(expect.objectContaining({
-      type: 'cellEditBulkResult', ok: false, okCount: 1, totalCount: 3,
-      firstError: { ri: 1, ci: 0, error: { kind: 'security', message: 'no' } },
-    }));
-  });
-
-  // Fix round 1 (Finding 1): every target passes ITS OWN picklist definition
-  // through — important for the Del path (`bulkWrite.ts`), which has no
-  // values pre-check. The failed second target must get the definition
-  // of target 2, not that of target 1 (different cells can
-  // carry different — or no — lists at all).
-  it('cellEditBulk passes picklistDef through PER TARGET, not that of the first target', async () => {
-    (handleCellEditMessage as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ ok: true, ri: 0, ci: 0 })
-      .mockResolvedValueOnce({ ok: false, ri: 1, ci: 0, error: { kind: 'picklist', message: 'nope' } });
-    const panel = makePanel();
-    await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [
-        { ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: 5, picklistDef: 'static:1:2' },
-        { ri: 1, ci: 0, coordinates: ['B', 'Jan'], value: 50, picklistDef: 'static:X:Y:Z' },
-        { ri: 2, ci: 0, coordinates: ['C', 'Jan'], value: 11, picklistDef: 'static:9' }, // never attempted
-      ],
-      rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
-    });
-    const calls = (handleCellEditMessage as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls).toHaveLength(2);
-    expect(calls[0][0]).toEqual(expect.objectContaining({ ri: 0, ci: 0, picklistDef: 'static:1:2' }));
-    expect(calls[1][0]).toEqual(expect.objectContaining({ ri: 1, ci: 0, picklistDef: 'static:X:Y:Z' }));
-  });
-
-  it('cellEditBulk — a target without picklistDef passes null through (e.g. Del on a non-picklist cell)', async () => {
-    (handleCellEditMessage as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, ri: 0, ci: 0 });
-    const panel = makePanel();
-    await call(panel, {
-      type: 'cellEditBulk',
-      dimensions: ['Region', 'Month'],
-      targets: [{ ri: 0, ci: 0, coordinates: ['A', 'Jan'], value: '' }],
-      rowDims: ['Region'], colDims: ['Month'], titleAssignments: {},
-    });
-    const calls = (handleCellEditMessage as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls[0][0]).toEqual(expect.objectContaining({ picklistDef: null }));
   });
 
   // ─── Picklists ────────────────────────────────────────────────────────────

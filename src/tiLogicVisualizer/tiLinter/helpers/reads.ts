@@ -23,10 +23,10 @@ export function collectAllReads(ast: TiAst): Set<string> {
  * string literals that merely mention the name). Used to anchor the
  * undefined-variable diagnostic on the actual usage line instead of a lexical
  * first-match that could land on a comment on line 1.
- * Returns Map<lowercaseName, firstLine1Based>.
+ * Returns Map<lowercaseName, { line: firstLine1Based, name: spelling at that read }>.
  */
-export function collectReadsWithLines(ast: TiAst): Map<string, number> {
-  const reads = new Map<string, number>();
+export function collectReadsWithLines(ast: TiAst): Map<string, { line: number; name: string }> {
+  const reads = new Map<string, { line: number; name: string }>();
 
   const add = (expression: string, line: number): void => {
     const stripped = stripStringLiterals(expression);
@@ -37,7 +37,7 @@ export function collectReadsWithLines(ast: TiAst): Map<string, number> {
       if (TI_KEYWORDS.has(lower)) { continue; }
       if (KNOWN_SIGNATURES.has(lower)) { continue; }
       if (BARE_KEYWORDS.has(lower)) { continue; }
-      if (!reads.has(lower)) { reads.set(lower, line); }
+      if (!reads.has(lower)) { reads.set(lower, { line, name: id }); }
     }
   };
 

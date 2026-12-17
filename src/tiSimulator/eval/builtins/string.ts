@@ -15,6 +15,9 @@ import {
   numToStr,
 } from './_helpers';
 
+/** What TM1 returns from a string function called out of range (live 11.8, E2E 614). */
+const ERR = '*ERR*';
+
 export const STRING_MISC_BUILTINS: Builtin[] = [
   {
     name: 'NumberToString',
@@ -96,7 +99,9 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
       const s = asString(args[0]);
       const start = Math.trunc(asNumber(args[1], 'DELET', 2));
       const len = Math.trunc(asNumber(args[2], 'DELET', 3));
-      if (start < 1 || len <= 0) return s;
+      // A start before 1 is an error on TM1, not a no-op (live 11.8, E2E 614).
+      if (start < 1) return ERR;
+      if (len <= 0) return s;
       return s.slice(0, start - 1) + s.slice(start - 1 + len);
     },
   },
@@ -141,8 +146,11 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
       expectArity('NUMBR', args, 1);
       // TM1 NUMBR is tolerant: non-numeric → 0 (no error). Matching that also
       // keeps the enclosing expression alive instead of aborting the assignment.
+      // shortcut: a comma is dropped as thousands separator — NUMBR('1,5') = 15 on
+      // an English 11.8 (E2E 614); a server with ',' as decimal separator is unmeasured.
       try {
-        return asNumber(args[0], 'NUMBR', 0);
+        const v = args[0];
+        return asNumber(typeof v === 'string' ? v.split(',').join('') : v, 'NUMBR', 0);
       } catch {
         return 0;
       }
@@ -170,7 +178,10 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
     invoke: (args) => {
       expectArity('SUBST', args, 3);
       const s = asString(args[0]);
-      const start = Math.max(1, Math.floor(asNumber(args[1], 'SUBST', 1))) - 1;
+      const from = Math.floor(asNumber(args[1], 'SUBST', 1));
+      // SUBST('abc',0,2) is *ERR* on TM1 (E2E 614); a start past the end is ''.
+      if (from < 1) return ERR;
+      const start = from - 1;
       const len = Math.max(0, Math.floor(asNumber(args[2], 'SUBST', 2)));
       return s.substring(start, start + len);
     },
@@ -200,14 +211,16 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
   },
   {
     // INSRT(insert, string, position) — insert `insert` into `string` before the
-    // 1-based `position`. pos<=1 prepends; pos>len appends.
+    // 1-based `position`. pos<=1 prepends; pos=len+1 appends; beyond that TM1
+    // answers *ERR* (INSRT('X','abc',10), E2E 614).
     name: 'INSRT',
     invoke: (args) => {
       expectArity('INSRT', args, 3);
       const ins = asString(args[0]);
       const s = asString(args[1]);
       const pos = Math.trunc(asNumber(args[2], 'INSRT', 2));
-      const at = Math.min(Math.max(pos - 1, 0), s.length);
+      if (pos > s.length + 1) return ERR;
+      const at = Math.max(pos - 1, 0);
       return s.slice(0, at) + ins + s.slice(at);
     },
   },
@@ -294,14 +307,14 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
     },
   },
   {
-    // Scan(needle, haystack) → 1-based position of needle, 0 if absent or
-    // needle is empty. Bedrock idiom: `Scan('.', sFile)` finds extension.
+    // Scan(needle, haystack) → 1-based position of needle, 0 if absent. An empty
+    // needle is found at 1 (SCAN('','abc') = 1, E2E 614). Bedrock idiom:
+    // `Scan('.', sFile)` finds extension.
     name: 'Scan',
     invoke: (args) => {
       expectArity('Scan', args, 2);
       const needle = asString(args[0]);
       const hay = asString(args[1]);
-      if (needle === '') return 0;
       const idx = hay.indexOf(needle);
       return idx < 0 ? 0 : idx + 1;
     },
@@ -328,11 +341,11 @@ export const STRING_MISC_BUILTINS: Builtin[] = [
     invoke: () => '',
   },
   {
-    // INT(x) — TM1 truncates toward zero (not floor). `INT(-3.7) === -3`.
+    // INT(x) — TM1 rounds DOWN, not toward zero: `INT(-2.7) === -3` (E2E 614).
     name: 'INT',
     invoke: (args) => {
       expectArity('INT', args, 1);
-      return Math.trunc(asNumber(args[0], 'INT', 0));
+      return Math.floor(asNumber(args[0], 'INT', 0));
     },
   },
   {

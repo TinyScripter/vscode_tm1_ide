@@ -10,14 +10,24 @@ import { getL10n, fmt } from '../_shared/l10n';
 const L = getL10n();
 
 /**
- * Validate an element name. Returns null if valid; otherwise a German error
- * message identifier ('empty' or 'invalid-char').
- *
- * Invalid: empty/whitespace-only, or contains `'`, `[`, `]`, or any control char (0x00-0x1f).
+ * What IBM forbids in an element name: `^` (the ancestor delimiter, cannot be
+ * escaped in MDX), `+` or `-` as the first character, and control characters.
+ * `' [ ]` are only "to avoid" and TM1 accepts them (E2E w-input-F5).
+ */
+const ELEMENT_NAME_FORBIDDEN = /^[+-]|[\^\x00-\x1f]/;
+
+/** True for a name with `' [ ]`: allowed, but IBM advises against them. */
+export function elementNameDiscouraged(name: string): boolean {
+  return /['[\]]/.test(name);
+}
+
+/**
+ * Validate an element name. Returns null if valid; otherwise a message
+ * identifier ('empty' or 'invalid-char').
  */
 export function validateElementName(name: string): 'empty' | 'invalid-char' | null {
   if (!name || !name.trim()) { return 'empty'; }
-  if (/['[\]\x00-\x1f]/.test(name)) { return 'invalid-char'; }
+  if (ELEMENT_NAME_FORBIDDEN.test(name.trim())) { return 'invalid-char'; }
   return null;
 }
 
@@ -93,7 +103,7 @@ export function parseBulkInput(
   for (const raw of String(text || '').split(/\r?\n/)) {
     const name = raw.trim();
     if (!name) { continue; }
-    if (/['[\]\x00-\x1f]/.test(name)) { out.invalid.push(name); continue; }
+    if (validateElementName(name)) { out.invalid.push(name); continue; }
     const lc = name.toLowerCase();
     if (seen.has(lc)) { out.duplicateFile.push(name); continue; }
     seen.add(lc);

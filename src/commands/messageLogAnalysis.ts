@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../tm1Rest/transport/types';
-import { getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { formatServerLabel } from '../serverState/state';
 import { fetchMessageLogEntries, openErrorLog } from './messageLog';
 import { analyze, onlyChoreRuns, withoutControlRuns } from '../messageLog/messageLogAnalysisPure';
 import { renderWebviewShell } from '../webviews/webviewShell';
@@ -238,7 +238,7 @@ export async function showMessageLogAnalysisCommand(
     return;
   }
 
-  const serverLabel = formatServerLabel(serverCfg.serverUrl, getServerNameByUrl);
+  const serverLabel = formatServerLabel(serverCfg);
   let currentTop = clampTop(initialTop);
   // Matches the checkbox default in the markup.
   let hideControl = true;

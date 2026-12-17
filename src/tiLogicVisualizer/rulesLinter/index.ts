@@ -15,4 +15,4 @@ export type { RulesLintDiagnose, ApiRequestFn } from './types';
 export { extractBracketRefs, validateBracketRefSyntax, parseBracketDimRefs } from './brackets';
 export { extractDbCalls } from './dbCalls';
 export { lintRules } from './lintSync';
-export { lintRulesServer } from './lintServer';
+export { lintRulesServer, forgetRulesLintServerData } from './lintServer';

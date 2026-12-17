@@ -37,6 +37,7 @@ import {
   type NotebookFileCell, type ReportCell, type TemplateId,
 } from './notebookPure';
 import { Tm1HttpError } from '../tm1Rest/httpError';
+import { fmtDateTime, fmtNumber } from '../utils/displayFormat';
 
 const NOTEBOOK_TYPE = 'tm1-notebook';
 
@@ -137,7 +138,7 @@ function output(
 }
 
 function fmtNum(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return fmtNumber(n, 4);
 }
 
 /** Last sum of the cell marked `// name: <ref>`; throws with a message the user can act on. */
@@ -265,7 +266,7 @@ async function runStatusCell(serverId: string, source: string): Promise<{ ok: bo
       ] });
       continue;
     }
-    const when = line.since.toLocaleString();
+    const when = fmtDateTime(line.since);
     if (line.kind === 'errors') {
       if (!errorFiles) {
         const res = await apiFor(serverId)('GET', 'ErrorLogFiles?$select=Filename');
@@ -290,9 +291,9 @@ async function runStatusCell(serverId: string, source: string): Promise<{ ok: bo
     }
     const r = choreRunSince(chores.runs ?? [], line.name, line.since.getTime());
     rows.push(r.state === 'finished'
-      ? { ok: true, text: vscode.l10n.t('Chore {0} finished at {1}', line.name, new Date(r.endMs).toLocaleString()), detail: [] }
+      ? { ok: true, text: vscode.l10n.t('Chore {0} finished at {1}', line.name, fmtDateTime(r.endMs)), detail: [] }
       : r.state === 'running'
-        ? { ok: false, text: vscode.l10n.t('Chore {0} is still running (started {1})', line.name, new Date(r.startMs).toLocaleString()), detail: [] }
+        ? { ok: false, text: vscode.l10n.t('Chore {0} is still running (started {1})', line.name, fmtDateTime(r.startMs)), detail: [] }
         : { ok: false, text: vscode.l10n.t('Chore {0} has not run since {1}', line.name, when), detail: [] });
   }
   const html = rows.map(r => banner(r.ok, r.text)

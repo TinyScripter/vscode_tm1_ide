@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { nameCharError } from '../../utils/objectNameMessage';
 import { errMsg } from '../../utils/errMsg';
 import { DatasourceConfig, DATASOURCE_DEFAULTS } from '../datasource/types';
 import { fetchViewNames, fetchSubsetNames, fetchCubeDimensions, fetchOdbcDataSources } from '../datasource/fetch';
@@ -6,10 +7,11 @@ import { fetchViewNames, fetchSubsetNames, fetchCubeDimensions, fetchOdbcDataSou
 import { toDatasourceConfig } from '../datasource/fromForm';
 import { fetchNamesOrThrow } from '../../providers/fetchNames';
 import { deployProcess } from '../../tm1Client';
+import { processExists } from '../../tm1Rest/processApi';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { WebviewPanelHost } from '../../webviews/webviewPanelHost';
-import { pickDeployTarget } from './deploy';
-import { getServerConfig, getServerNameByUrl, getServerIdByUrl } from '../../serverState/state';
+import { pickDeployTarget } from './pickDeployTarget';
+import { getServerConfig, getServerNameByConfig, getServerIdByUrl } from '../../serverState/state';
 import { recordProcessOpen } from './recentBridge';
 import type { ProcessEditorManager } from './manager';
 import { buildWizardHtml, type WizardTemplate } from './newProcessWebview';
@@ -17,6 +19,7 @@ import {
   toApiDataSource,
   toApiParameters,
   toApiVariables,
+  templatePrefill,
   type NewProcessParamInput,
   type NewProcessVariableInput,
 } from './newProcessPure';
@@ -82,6 +85,8 @@ async function showNewProcessWizard(
 
   return new Promise((resolve) => {
     let finished = false;
+    /** A second "finish" (double click) while the name check is awaited would pass the check too. */
+    let checking = false;
     host.initialize(extensionUri);
     // Without `viewColumn`: the wizard opens in the active group.
     // `retainContextWhenHidden` (host default) is a requirement here: the
@@ -117,8 +122,26 @@ async function showNewProcessWizard(
           return;
         }
         if (msg.command === 'finish') {
-          finished = true;
           const v = msg.data;
+          if (checking || finished) { return; }
+          const badName = nameCharError(String(v.name ?? ''));
+          if (badName) { void vscode.window.showErrorMessage(badName); return; }
+          // deployProcess PATCHes an existing process: without this check the
+          // wizard overwrote it silently, even under a different spelling.
+          // The wizard stays open so the name can be changed.
+          checking = true;
+          try {
+            if (await processExists(config, v.name)) {
+              void vscode.window.showErrorMessage(vscode.l10n.t('A process named "{0}" already exists. Choose another name.', v.name));
+              return;
+            }
+          } catch (err) {
+            void vscode.window.showErrorMessage(vscode.l10n.t('Could not create process: {0}', errMsg(err)));
+            return;
+          } finally {
+            checking = false;
+          }
+          finished = true;
 
           const datasource = toDatasourceConfig({ ...v }, DATASOURCE_DEFAULTS);
 
@@ -159,14 +182,14 @@ export async function newProcessCommand(
   const cfg = serverId ? getServerConfig(serverId) : await pickDeployTarget();
   if (!cfg) { return; } // user cancelled or unknown server
 
-  const activeServerName = getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl;
+  const activeServerName = getServerNameByConfig(cfg) ?? cfg.serverUrl;
   const templates = storage.getFiltered(activeServerName);
 
   // Template selection is the wizard's first step (no separate QuickPick/panel).
   const data = await showNewProcessWizard(
     cfg,
     extensionUri,
-    templates.map((t): WizardTemplate => ({ id: t.id, name: t.name, description: t.description })),
+    templates.map((t): WizardTemplate => ({ id: t.id, name: t.name, description: t.description, prefill: templatePrefill(t.source) })),
   );
   if (!data) { return; }
 

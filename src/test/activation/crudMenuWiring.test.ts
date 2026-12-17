@@ -72,7 +72,6 @@ const DIM_TRIO = `${DIM} || viewItem == cubeDimension || ${HIER}`;
 const CONTROL_AWARE: Expectation[] = [
   { command: 'tm1.openCubeViewer', when: CUBE, group: '1_actions@0', notWhen: ['viewItem == cubeView'] },
   { command: 'tm1.openCubeRules', when: CUBE, group: '1_actions@1' },
-  { command: 'tm1.newMdxView', when: CUBE, group: '1_actions@2' },
   // v11-only: `cube-v12` stays out, `cube-control` must be in.
   // Not on `.unloaded`: an unloaded cube has nothing in memory to save.
   { command: 'tm1.cubeSaveData', when: String.raw`viewItem =~ /^cube(-control)?(-haspick)?(\.loaded)?$/`, group: '5_maintenance@0' },
@@ -106,6 +105,18 @@ const CONTROL_AWARE: Expectation[] = [
   },
 ];
 
+/**
+ * The clauses as written before the `.nosec` marker (w-nonadmin F3): every
+ * non-security clause tolerates it, which securityMenuWhenClauses.test.ts
+ * guards. Stripping it here keeps the pins below readable.
+ */
+function withoutNosec(when: string | undefined): string | undefined {
+  return when
+    ?.replace(/viewItem =~ \/\^([\w-]+)\(\\\.nosec\)\?\$\//g, 'viewItem == $1')
+    .replace(/\(\\\.git\)\?\(\\\.nosec\)\?\$\//g, '($|\\.git$)/')
+    .replace(/\(\\\.nosec\)\?\$\//g, '$/');
+}
+
 /** `when` can appear in the manifest as the string "false" or as the boolean false. */
 function isHidden(when: unknown): boolean {
   return when === false || when === 'false';
@@ -118,7 +129,8 @@ describe('explorer CRUD menu wiring', () => {
   // The "Recent" list carries its own copies on its own contextValue;
   // recentTreeProvider.test.ts pins those.
   const items = (pkg.contributes.menus['view/item/context'] ?? [])
-    .filter((m) => !(m.when ?? '').startsWith('view == tm1.recent'));
+    .filter((m) => !(m.when ?? '').startsWith('view == tm1.recent'))
+    .map((m) => ({ ...m, when: withoutNosec(m.when) }));
   const palette = pkg.contributes.menus['commandPalette'] ?? [];
 
   for (const e of EXPECTED) {
@@ -146,7 +158,8 @@ describe('explorer CRUD menu wiring', () => {
 describe('control objects keep every non-delete menu entry', () => {
   const pkg = loadJson<Manifest>('package.json');
   const items = (pkg.contributes.menus['view/item/context'] ?? [])
-    .filter((m) => !(m.when ?? '').startsWith('view == tm1.recent'));
+    .filter((m) => !(m.when ?? '').startsWith('view == tm1.recent'))
+    .map((m) => ({ ...m, when: withoutNosec(m.when) }));
 
   for (const e of CONTROL_AWARE) {
     it(`${e.command} (${e.group}) also matches the -control form`, () => {

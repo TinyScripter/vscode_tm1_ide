@@ -4,7 +4,7 @@
   "displayName": "TM1 IDE – IBM Planning Analytics (TurboIntegrator, Rules, MDX)",
   "description": "%extension.description%",
   "l10n": "./l10n",
-  "version": "1.0.56",
+  "version": "1.0.57",
   "icon": "media/icon.png",
   "files": [
     "out/extension.js",
@@ -279,30 +279,6 @@
         "category": "TM1"
       },
       {
-        "command": "tm1.deployProcess",
-        "title": "%tm1.deployProcess.title%",
-        "category": "TM1",
-        "icon": "$(cloud-upload)"
-      },
-      {
-        "command": "tm1.executeProcess",
-        "title": "%tm1.executeProcess.title%",
-        "category": "TM1",
-        "icon": "$(play)"
-      },
-      {
-        "command": "tm1.deployAndExecute",
-        "title": "%tm1.deployAndExecute.title%",
-        "category": "TM1",
-        "icon": "$(rocket)"
-      },
-      {
-        "command": "tm1.debugProcess",
-        "title": "%tm1.debugProcess.title%",
-        "category": "TM1",
-        "icon": "$(debug-alt)"
-      },
-      {
         "command": "tm1.showTm1Top",
         "title": "%tm1.showTm1Top.title%",
         "category": "TM1",
@@ -433,12 +409,6 @@
         "icon": "$(cloud-download)"
       },
       {
-        "command": "tm1.manageChores",
-        "title": "%tm1.manageChores.title%",
-        "category": "TM1",
-        "icon": "$(calendar)"
-      },
-      {
         "command": "tm1.showMessageLog",
         "title": "%tm1.showMessageLog.title%",
         "category": "TM1",
@@ -539,6 +509,11 @@
         "category": "TM1"
       },
       {
+        "command": "tm1.exportCubeData",
+        "title": "%tm1.exportCubeData.title%",
+        "category": "TM1"
+      },
+      {
         "command": "tm1.reorderCubeDimensions",
         "title": "%tm1.reorderCubeDimensions.title%",
         "category": "TM1",
@@ -549,12 +524,6 @@
         "title": "%tm1.openCubeViewer.title%",
         "category": "TM1",
         "icon": "$(table)"
-      },
-      {
-        "command": "tm1.newMdxView",
-        "title": "%tm1.newMdxView.title%",
-        "category": "TM1",
-        "icon": "$(add)"
       },
       {
         "command": "tm1.browseElements",
@@ -1462,6 +1431,10 @@
       ],
       "commandPalette": [
         {
+          "command": "tm1.showMessageLogAnalysis",
+          "when": "false"
+        },
+        {
           "command": "tm1.tiTest.simulate",
           "when": "false"
         },
@@ -1499,10 +1472,6 @@
         },
         {
           "command": "tm1.openCubeRules",
-          "when": "false"
-        },
-        {
-          "command": "tm1.newMdxView",
           "when": "false"
         },
         {
@@ -2105,6 +2074,10 @@
           "when": "false"
         },
         {
+          "command": "tm1.exportCubeData",
+          "when": "false"
+        },
+        {
           "command": "tm1.notebook.exportReport",
           "when": "notebookType == tm1-notebook"
         },
@@ -2311,6 +2284,11 @@
           "group": "inline@0"
         },
         {
+          "command": "tm1.tiTest.simulate",
+          "when": "view == tm1.tiTests && viewItem =~ /^tiTest\\./",
+          "group": "1_actions@0"
+        },
+        {
           "command": "tm1.tiTest.showLastDiff",
           "when": "view == tm1.tiTests && viewItem =~ /^tiTest\\./",
           "group": "1_actions@0"
@@ -2362,67 +2340,67 @@
         },
         {
           "command": "tm1.openCubeViewer",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "1_actions@0"
         },
         {
           "command": "tm1.openCubeRules",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
-          "command": "tm1.newMdxView",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
-          "group": "1_actions@2"
-        },
-        {
           "command": "tm1.cubeSaveData",
-          "when": "viewItem =~ /^cube(-control)?(-haspick)?(\\.loaded)?$/",
+          "when": "viewItem =~ /^cube(-control)?(-haspick)?(\\.loaded)?(\\.nosec)?$/",
           "group": "5_maintenance@0"
         },
         {
           "command": "tm1.cubeUnload",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded)?(\\.nosec)?$/",
           "group": "5_maintenance@1"
         },
         {
           "command": "tm1.scanOverfedCells",
-          "when": "viewItem =~ /^cube(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "5_maintenance@2"
         },
         {
+          "command": "tm1.exportCubeData",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
+          "group": "5_maintenance@3"
+        },
+        {
           "command": "tm1.cubeLoad",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.unloaded)?(\\.nosec)?$/",
           "group": "5_maintenance@1"
         },
         {
           "command": "tm1.reorderCubeDimensions",
-          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "5_maintenance@5"
         },
         {
           "command": "tm1.createPicklistCube",
-          "when": "viewItem =~ /^cube(-v12)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "5_maintenance@6"
         },
         {
           "command": "tm1.deletePicklistCube",
-          "when": "viewItem =~ /^cube(-v12)?-haspick(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?-haspick(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "5_maintenance@7"
         },
         {
           "command": "tm1.security.cubes.matrix",
-          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?$/",
           "group": "security"
         },
         {
           "command": "tm1.security.dims.matrix",
-          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?(\\.ro)?$/",
           "group": "security"
         },
         {
           "command": "tm1.security.processes.matrix",
-          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?$/ || viewItem =~ /^processGroup(\\.grouped)?$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?(\\.ro)?$/ || viewItem =~ /^processGroup(\\.grouped)?$/",
           "group": "security"
         },
         {
@@ -2482,102 +2460,102 @@
         },
         {
           "command": "tm1.deleteDimension",
-          "when": "viewItem == dimension",
+          "when": "viewItem =~ /^dimension(\\.nosec)?$/",
           "group": "2_crud@1"
         },
         {
           "command": "tm1.deleteCube",
-          "when": "viewItem =~ /^cube(-v12)?(-haspick)?(\\.loaded|\\.unloaded)?$/",
+          "when": "viewItem =~ /^cube(-v12)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/",
           "group": "2_crud@1"
         },
         {
           "command": "tm1.createHierarchy",
-          "when": "viewItem =~ /^dimension(-control)?$/ && !listMultiSelection",
+          "when": "viewItem =~ /^dimension(-control)?(\\.nosec)?$/ && !listMultiSelection",
           "group": "2_crud@0"
         },
         {
           "command": "tm1.compareConsolidations",
-          "when": "(viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension) && !listMultiSelection",
+          "when": "(viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/) && !listMultiSelection",
           "group": "1_actions@3"
         },
         {
           "command": "tm1.deleteHierarchy",
-          "when": "viewItem == hierarchy && !listMultiSelection",
+          "when": "viewItem =~ /^hierarchy(\\.nosec)?$/ && !listMultiSelection",
           "group": "2_crud@1"
         },
         {
           "command": "tm1.browseElements",
-          "when": "viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension || viewItem =~ /^hierarchy(-control)?$/",
+          "when": "viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/",
           "group": "1_actions"
         },
         {
           "command": "tm1.editDimension",
-          "when": "viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension || viewItem =~ /^hierarchy(-control)?$/",
+          "when": "viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.formatElements",
-          "when": "viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension",
+          "when": "viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "tm1.sortOrder",
-          "when": "viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension || viewItem =~ /^hierarchy(-control)?$/",
+          "when": "viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/",
           "group": "1_actions@3"
         },
         {
           "command": "tm1.findReferences",
-          "when": "(viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/ || viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension || viewItem =~ /^hierarchy(-control)?$/ || viewItem =~ /^process($|\\.git$)/ || viewItem == chore) && !listMultiSelection",
+          "when": "(viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/ || viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/ || viewItem =~ /^process($|\\.git$)/ || viewItem == chore) && !listMultiSelection",
           "group": "3_refs@0"
         },
         {
           "command": "tm1.insertNodeRef",
-          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem == chore || viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/ || viewItem =~ /^dimension(-control)?$/ || viewItem == cubeDimension || viewItem =~ /^hierarchy(-control)?$/) && !listMultiSelection",
+          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem == chore || viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/ || viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/) && !listMultiSelection",
           "group": "3_refs@1"
         },
         {
           "command": "tm1.setProcessGrouping",
-          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.ctlShown)?$/ || viewItem =~ /^processGroup$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/ || viewItem =~ /^processGroup(\\.nosec)?$/",
           "group": "9_settings@0"
         },
         {
           "command": "tm1.resetProcessGrouping",
-          "when": "viewItem =~ /^category-processes(-bedrock)?\\.grouped(\\.ctlShown)?$/ || viewItem =~ /^processGroup\\.grouped$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?\\.grouped(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/ || viewItem =~ /^processGroup\\.grouped(\\.nosec)?$/",
           "group": "9_settings@0"
         },
         {
           "command": "tm1.openCubeStatsDashboard",
-          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@0"
         },
         {
           "command": "tm1.createCube",
-          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.cubeOverview",
-          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "tm1.cubeOverview",
-          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "inline"
         },
         {
           "command": "tm1.createDimension",
-          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@0"
         },
         {
           "command": "tm1.dimensionOverview",
-          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.dimensionOverview",
-          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-dimensions(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "inline"
         },
         {
@@ -2632,17 +2610,17 @@
         },
         {
           "command": "tm1.createChore",
-          "when": "viewItem == category-chores",
+          "when": "viewItem =~ /^category-chores(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.choreOverview",
-          "when": "viewItem == category-chores",
+          "when": "viewItem =~ /^category-chores(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "tm1.choreOverview",
-          "when": "viewItem == category-chores",
+          "when": "viewItem =~ /^category-chores(\\.ro)?(\\.nosec)?$/",
           "group": "inline"
         },
         {
@@ -2652,37 +2630,37 @@
         },
         {
           "command": "tm1.newProcess",
-          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.processOverview",
-          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "tm1.processOverview",
-          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/",
           "group": "inline"
         },
         {
           "command": "tm1.bedrock.install",
-          "when": "view == tm1Explorer && viewItem =~ /^category-processes(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "view == tm1Explorer && viewItem =~ /^category-processes(\\.grouped)?(\\.ctlShown)?(\\.nosec)?$/",
           "group": "9_bedrock@1"
         },
         {
           "command": "tm1.bedrock.update",
-          "when": "view == tm1Explorer && viewItem =~ /^category-processes-bedrock(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "view == tm1Explorer && viewItem =~ /^category-processes-bedrock(\\.grouped)?(\\.ctlShown)?(\\.nosec)?$/",
           "group": "9_bedrock@2"
         },
         {
           "command": "tm1.bedrock.uninstall",
-          "when": "view == tm1Explorer && viewItem =~ /^category-processes-bedrock(\\.grouped)?(\\.ctlShown)?$/",
+          "when": "view == tm1Explorer && viewItem =~ /^category-processes-bedrock(\\.grouped)?(\\.ctlShown)?(\\.nosec)?$/",
           "group": "9_bedrock@3"
         },
         {
           "command": "tm1.newProcess",
-          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem =~ /^processGroup(\\.grouped)?$/) && !listMultiSelection",
+          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem =~ /^processGroup(\\.grouped)?(\\.nosec)?$/) && !listMultiSelection",
           "group": "2_crud@0"
         },
         {
@@ -2737,7 +2715,7 @@
         },
         {
           "command": "tm1.git.pullAll",
-          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?\\.git$/",
+          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?\\.git(\\.nosec)?$/",
           "group": "5_git@1"
         },
         {
@@ -2752,17 +2730,17 @@
         },
         {
           "command": "tm1.showControlObjects",
-          "when": "viewItem =~ /^category-(cubes|dimensions|processes(-bedrock)?(\\.grouped)?)$/",
+          "when": "viewItem =~ /^category-(cubes|dimensions|processes(-bedrock)?(\\.grouped)?)(\\.ro)?(\\.nosec)?$/",
           "group": "2_filter"
         },
         {
           "command": "tm1.hideControlObjects",
-          "when": "viewItem =~ /^category-(cubes|dimensions|processes(-bedrock)?(\\.grouped)?)\\.ctlShown$/",
+          "when": "viewItem =~ /^category-(cubes|dimensions|processes(-bedrock)?(\\.grouped)?)\\.ctlShown(\\.ro)?(\\.nosec)?$/",
           "group": "2_filter"
         },
         {
           "command": "tm1.saveDataAll",
-          "when": "viewItem =~ /^serverRoot-connected(-imp)?(-adm)?($|\\.git$)/",
+          "when": "viewItem =~ /^serverRoot-connected(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@13"
         },
         {
@@ -2772,57 +2750,57 @@
         },
         {
           "command": "tm1.showThreads",
-          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "5_monitoring@2"
         },
         {
           "command": "tm1.showTm1Top",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-(connected|disconnected)(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-(connected|disconnected)(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "5_monitoring@3"
         },
         {
           "command": "tm1.showTransactionLog",
-          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "5_monitoring@4"
         },
         {
           "command": "tm1.showLineage",
-          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/ || viewItem =~ /^category-cubes(\\.ctlShown)?$/)",
+          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/ || viewItem =~ /^category-cubes(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/)",
           "group": "1_actions@8.5"
         },
         {
           "submenu": "tm1.findReplace",
-          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/ || viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?$/)",
+          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/ || viewItem =~ /^category-processes(-bedrock)?(\\.grouped)?(\\.ctlShown)?(\\.ro)?(\\.nosec)?$/)",
           "group": "1_actions@6"
         },
         {
           "command": "tm1.tiConsole.open",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@11"
         },
         {
           "command": "tm1.notebook.new",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@11"
         },
         {
           "command": "tm1.bulkDelete.open",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@7"
         },
         {
           "command": "tm1.bulkDeploy.open",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@8"
         },
         {
           "command": "tm1.impersonate.start",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@8"
         },
         {
           "command": "tm1.impersonate.stop",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected-imp(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected-imp(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@14"
         },
         {
@@ -2902,12 +2880,12 @@
         },
         {
           "command": "tm1.editServer",
-          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/ || viewItem =~ /^serverRoot-disconnected(-adm)?$/)",
+          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/ || viewItem =~ /^serverRoot-disconnected(-adm)?$/)",
           "group": "inline@1"
         },
         {
           "command": "tm1.server.moveToFolder",
-          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?($|\\.git$)/ || viewItem =~ /^serverRoot-disconnected$/)",
+          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(\\.git)?(\\.nosec)?$/ || viewItem =~ /^serverRoot-disconnected$/)",
           "group": "1_actions@10"
         },
         {
@@ -2927,32 +2905,32 @@
         },
         {
           "command": "tm1.server.disconnect",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "inline@2"
         },
         {
           "command": "tm1.server.refresh",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "inline@0"
         },
         {
           "command": "tm1.server.openConfig",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "tm1.server.v12ManageDatabases",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected-v12(-imp)?(-adm)?($|\\.git$)/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-connected-v12(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@3"
         },
         {
           "command": "tm1.configureGit",
-          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?($|\\.git$)/ || viewItem =~ /^serverRoot-disconnected(-adm)?$/)",
+          "when": "view == tm1Explorer && (viewItem =~ /^serverRoot-connected(-v12)?(-imp)?(-adm)?(\\.git)?(\\.nosec)?$/ || viewItem =~ /^serverRoot-disconnected(-adm)?$/)",
           "group": "9_config@1"
         },
         {
           "command": "tm1.adminServer.detach",
-          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-.*-adm(\\.git)?$/",
+          "when": "view == tm1Explorer && viewItem =~ /^serverRoot-.*-adm(\\.git)?(\\.nosec)?$/",
           "group": "1_actions@15"
         },
         {
@@ -3062,7 +3040,7 @@
         },
         {
           "command": "tm1.copyName",
-          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem =~ /^processGroup(\\.grouped)?$/ || viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?$/ || viewItem =~ /^cubeRule($|\\.git$)/ || viewItem == cubeView || viewItem == cubeDimension || viewItem =~ /^dimension(-control)?$/ || viewItem =~ /^hierarchy(-control)?$/ || viewItem == attribute || viewItem == subset || viewItem == chore) && !listMultiSelection",
+          "when": "(viewItem =~ /^process($|\\.git$)/ || viewItem =~ /^processGroup(\\.grouped)?(\\.nosec)?$/ || viewItem =~ /^cube(-v12)?(-control)?(-haspick)?(\\.loaded|\\.unloaded)?(\\.nosec)?$/ || viewItem =~ /^cubeRule($|\\.git$)/ || viewItem == cubeView || viewItem =~ /^cubeDimension(\\.nosec)?$/ || viewItem =~ /^dimension(-control)?(\\.nosec)?$/ || viewItem =~ /^hierarchy(-control)?(\\.nosec)?$/ || viewItem == attribute || viewItem == subset || viewItem == chore) && !listMultiSelection",
           "group": "9_clipboard"
         },
         {
@@ -3262,28 +3240,27 @@
     "@types/node": "^20.19.43",
     "@types/vscode": "^1.85.0",
     "@vitest/coverage-v8": "^4.1.12",
-    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.9.2",
     "dependency-cruiser": "^17.4.3",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
-    "fast-check": "^4.10.3",
-    "knip": "^6.46.1",
-    "mocha": "^12.0.3",
+    "fast-check": "^4.11.0",
+    "knip": "^6.56.2",
     "ovsx": "~1.1.1",
     "typescript": "^5.3.0",
-    "typescript-eslint": "^8.73.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.1"
   },
   "dependencies": {
     "http-proxy-agent": "^9.1.0",
     "https-proxy-agent": "^9.1.0",
     "jszip": "^3.10.2",
-    "marked": "^18.2.0",
+    "marked": "^18.4.0",
     "monaco-editor": "^0.55.1"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.1"
   }
 }

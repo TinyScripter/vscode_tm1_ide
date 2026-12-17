@@ -8,11 +8,12 @@
  */
 
 import { state } from './state';
-import { findElement, updateDirty } from './helpers';
-import { askInput, showError } from './modals';
+import { findElement, findElementLikeTm1, updateDirty } from './helpers';
+import { askInput, showError, showInfo } from './modals';
 import { renderTree } from './tree';
 import { renderDetail } from './detail';
 import { occKey, nextOrder } from './pure';
+import { elementNameDiscouraged, validateElementName } from './validation';
 import { pasteClipboard } from './pasteElements';
 import { getL10n, fmt } from '../_shared/l10n';
 
@@ -57,7 +58,7 @@ export async function promptAddElement(parentName: string | null): Promise<void>
   if (!r) { return; }
   const trimmed = (r.name || '').trim();
   if (!trimmed) { showError(L.nameMustNotBeEmpty); return; }
-  const existing = findElement(trimmed);
+  const existing = findElementLikeTm1(trimmed);
   if (existing) {
     // Under a parent an existing element is linked, not created — the same path
     // as "Paste as child", so cycle and duplicate checks stay in one place.
@@ -65,9 +66,9 @@ export async function promptAddElement(parentName: string | null): Promise<void>
       pasteClipboard(parentName, { elements: [{ name: existing.name, type: existing.type }], edges: [] });
       return;
     }
-    showError(fmt(L, 'elementAlreadyExists', trimmed)); return;
+    showError(fmt(L, 'elementAlreadyExists', existing.name)); return;
   }
-  if (/['[\]\x00-\x1f]/.test(trimmed)) { showError(L.invalidCharsElement); return; }
+  if (validateElementName(trimmed)) { showError(L.invalidCharsElement); return; }
 
   const data = state.data;
   data.elements[trimmed] = { name: trimmed, type: toElementType(r.type), attrs: {}, marked: 'new' };
@@ -91,4 +92,5 @@ export async function promptAddElement(parentName: string | null): Promise<void>
   state.selected = new Set([key]);
   state.anchor = key;
   renderTree(); renderDetail(); updateDirty();
+  if (elementNameDiscouraged(trimmed)) { showInfo(L.elementNameDiscouraged); }
 }

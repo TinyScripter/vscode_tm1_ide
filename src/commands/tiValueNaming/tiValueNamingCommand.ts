@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { ValueNamingPanel } from '../../webviews/tiValueNamingWebview';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 
@@ -14,7 +14,7 @@ export function registerValueNamingCommand(context: vscode.ExtensionContext): vo
         vscode.window.showErrorMessage(vscode.l10n.t('No server selected'));
         return;
       }
-      const displayName = getServerNameByUrl(cfg.serverUrl) ?? serverId;
+      const displayName = getServerNameByConfig(cfg) ?? serverId;
       ValueNamingPanel.open(cfg, serverId, displayName);
     }),
   );

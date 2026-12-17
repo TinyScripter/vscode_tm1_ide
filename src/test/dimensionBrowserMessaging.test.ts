@@ -12,6 +12,7 @@ vi.mock('../commands/dimension/dimensionBrowserWebview', () => ({ getHtml: vi.fn
 vi.mock('../serverState/state', async () => await import('../commands/serverManager'));
 vi.mock('../commands/serverManager', () => ({
   getServerNameByUrl: vi.fn(() => 'Srv'),
+  getServerNameByConfig: vi.fn(() => 'Srv'),
   formatServerLabel: vi.fn(() => 'Srv'),
 }));
 vi.mock('../commands/mdx/mdxRunner', () => ({ MdxRunnerManager: { openWithMdx: vi.fn() } }));

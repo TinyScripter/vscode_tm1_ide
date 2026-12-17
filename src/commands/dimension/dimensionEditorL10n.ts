@@ -71,6 +71,8 @@ export function buildDimensionEditorL10n(): L10nMap {
     // client runtime — commit
     changesSaved: vscode.l10n.t('Changes saved'),
     saveErrorsCount: vscode.l10n.t('{0} errors while saving'),
+    saveErrorsOne: vscode.l10n.t('1 error while saving'),
+    reloadFromServer: vscode.l10n.t('Reload from server'),
     andMore: vscode.l10n.t('…and {0} more'),
     ok: vscode.l10n.t('OK'),
     fixValidationFirst: vscode.l10n.t('Please fix the validation error: {0}'),
@@ -145,7 +147,8 @@ export function buildDimensionEditorL10n(): L10nMap {
     elementTypeString: vscode.l10n.t('String (S)'),
     nameMustNotBeEmpty: vscode.l10n.t('Name must not be empty'),
     elementAlreadyExists: vscode.l10n.t('Element “{0}” already exists'),
-    invalidCharsElement: vscode.l10n.t('Invalid characters (quotes, square brackets, control characters)'),
+    invalidCharsElement: vscode.l10n.t('Not allowed in element names: ^, control characters, or + or - as the first character.'),
+    elementNameDiscouraged: vscode.l10n.t("Created. IBM advises against ' [ ] in element names: in MDX and rules they need escaping."),
     // client runtime — dragDrop
     cycleError: vscode.l10n.t('Cycle: “{0}” is already a descendant of “{1}”'),
     alreadyChildOf: vscode.l10n.t('“{0}” is already a child of “{1}”'),

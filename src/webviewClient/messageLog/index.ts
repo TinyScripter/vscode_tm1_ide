@@ -4,9 +4,10 @@
 // formatLogTimestamp injected via toString() — invisible to tsc and eslint.
 import type { HostToWebview, Levels, LogEntryView, WebviewToHost } from './protocol';
 import { linkifyErrorLogFilenames } from '../../messageLog/messageLogPure';
-import { csvLine } from '../../consolidationCompare/comparePure';
-import { formatLogTimestamp } from '../../utils/logTimestamp';
+import { csvLine } from '../../utils/csvLine';
+import { formatLogTimestamp, formatLogTimestampForExport } from '../../utils/logTimestamp';
 import { getVsCodeApi, type VsCodeApi } from '../_shared/vscodeApi';
+import { fmtTime } from '../../utils/displayFormat';
 
 type VsApi = VsCodeApi<WebviewToHost>;
 const vscode = getVsCodeApi<WebviewToHost>();
@@ -179,7 +180,7 @@ byId('exportBtn').addEventListener('click', () => {
   for (const e of visibleEntries()) {
     // Local time as in the table, not the wire's UTC string.
     const ts = e.TimeStamp ?? e.Timestamp ?? '';
-    lines.push(csvLine([formatLogTimestamp(ts) || ts, e.Level ?? '', loggerOf(e), threadOf(e), messageOf(e)]));
+    lines.push(csvLine([formatLogTimestampForExport(ts) || ts, e.Level ?? '', loggerOf(e), threadOf(e), messageOf(e)]));
   }
   vscode.postMessage({ command: 'exportCsv', csv: lines.join('\r\n') });
 });
@@ -282,7 +283,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   if (error) {
     dot.className = 'dot err';
     errorEl.textContent = error;
-    statusEl.textContent = new Date(ts).toLocaleTimeString();
+    statusEl.textContent = fmtTime(ts);
     return;
   }
   dot.className = 'dot';
@@ -291,5 +292,5 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   for (const row of allEntries) { noteLogger(loggerOf(row), row.TimeStamp ?? row.Timestamp ?? ''); }
   updateLoggerMenu();
   renderTable();
-  statusEl.textContent = `${statusEl.textContent} · ${new Date(ts).toLocaleTimeString()}`;
+  statusEl.textContent = `${statusEl.textContent} · ${fmtTime(ts)}`;
 });

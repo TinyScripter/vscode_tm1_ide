@@ -26,13 +26,30 @@ type ViewRowsAnswer = Extract<HostToWebview, { type: 'viewRows' }>;
  * replacement, so a creation that finishes after a newer one frees its own
  * set instead of overwriting the current one.
  */
-interface MemberSetSlot { cur?: { setMdx: string; handle: MemberSetHandle }; gen: number }
+interface MemberSetSlot {
+  cur?: { setMdx: string; handle: MemberSetHandle };
+  gen: number;
+  /**
+   * The total of the set being stored. Creating the set evaluates it whole, so a
+   * count of the same expression needs no second evaluation (and no second upload
+   * of a 20 000-name list: 712 KB, w-perf-O3).
+   */
+  total?: { setMdx: string; total: Promise<number | undefined> };
+}
 const _slots = new WeakMap<object, MemberSetSlot>();
+
+/** The total of `mdx` if this panel's stored set is that expression; undefined = ask the server. */
+export async function storedSetTotal(owner: object, mdx: string): Promise<number | undefined> {
+  const t = _slots.get(owner)?.total;
+  return t?.setMdx === mdx ? t.total : undefined;
+}
 
 /** Frees the panel's stored set — on a view without `page` and on dispose. */
 export function releaseMemberSet(owner: object, config: Tm1Config): void {
   const slot = _slots.get(owner);
   if (!slot) { return; }
+  // A total belongs to the set being stored: gone with it, never reused stale.
+  slot.total = undefined;
   slot.gen++;
   const old = slot.cur;
   slot.cur = undefined;
@@ -56,7 +73,11 @@ async function loadRows(msg: FetchViewRowsMsg, config: Tm1Config, owner: object 
   }
   releaseMemberSet(owner, config);
   const gen = slot.gen;
-  const { rows, handle } = await createMemberSet(setMdx, msg.top + 1, config, msg.chain, msg.alias, msg.rowAttrs, extras);
+  const created = createMemberSet(setMdx, msg.top + 1, config, msg.chain, msg.alias, msg.rowAttrs, extras);
+  // Registered before the first await: the count of the same set arrives
+  // right behind this message and takes the total from here.
+  slot.total = { setMdx, total: created.then(c => (c.total >= 0 ? c.total : undefined), () => undefined) };
+  const { rows, handle } = await created;
   if (handle) {
     if (slot.gen === gen) { slot.cur = { setMdx, handle }; } else { void deleteMemberSet(handle, config); }
   }

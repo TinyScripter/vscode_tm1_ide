@@ -64,6 +64,14 @@ describe('groupsApi', () => {
     expect(JSON.parse(call[2] as string)).toEqual({ Name: 'NewGroup' });
   });
 
+  it('createGroup refuses a name over 255 characters without calling the server', async () => {
+    await expect(createGroup(cfg, 'g'.repeat(256))).rejects.toThrow(/255/);
+    expect(apiRequest).not.toHaveBeenCalled();
+    vi.mocked(apiRequest).mockResolvedValue({ statusCode: 201, body: '' });
+    await createGroup(cfg, 'g'.repeat(255));
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('deleteGroup DELETE', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ statusCode: 204, body: '' });
     await deleteGroup(cfg, 'Sales');

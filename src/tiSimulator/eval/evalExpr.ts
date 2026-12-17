@@ -78,6 +78,8 @@ export function evalExpr(expr: Expr, scope: Scope, fixtures?: Fixtures): Value {
           return asNumber(l, '-') - asNumber(r, '-');
         case '*':
           return asNumber(l, '*') * asNumber(r, '*');
+        case '^':
+          return Math.pow(asNumber(l, '^'), asNumber(r, '^'));
         case '/': {
           const rn = asNumber(r, '/');
           if (rn === 0) throw new EvalError('division by zero');

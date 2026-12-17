@@ -24,7 +24,7 @@
       "asciioutputopen",
       {
         "name": "AsciiOutputOpen",
-        "minParams": 1,
+        "minParams": 2,
         "maxParams": 2,
         "params": [
           {
@@ -99,7 +99,7 @@
       "formatdate",
       {
         "name": "FormatDate",
-        "minParams": 2,
+        "minParams": 1,
         "maxParams": 3,
         "params": [
           {
@@ -304,12 +304,8 @@
       {
         "name": "SetInputCharacterSet",
         "minParams": 1,
-        "maxParams": 2,
+        "maxParams": 1,
         "params": [
-          {
-            "name": "FileNameOrCharacterSet",
-            "type": "string"
-          },
           {
             "name": "CharacterSet",
             "type": "string"

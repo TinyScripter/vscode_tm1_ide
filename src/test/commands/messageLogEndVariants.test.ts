@@ -118,6 +118,26 @@ describe('parseLine — end-line variants from live TM1 11.8', () => {
     expect(parseLine(line)).toEqual({ type: 'end', name, elapsedSec: null, error: true, initFail: true });
   });
 
+  // English 11.8 build (E2E 2026-12-12): its own wording, `Could not initialize process`.
+  it('reads the English compile-failure verdict as an error end', () => {
+    const line = 'Process "x":  Error on line 1\nSyntax error on or before: "\n ;\n invalid expression " : Could not initialize process';
+    expect(parseLine(line)).toEqual({ type: 'end', name: 'x', elapsedSec: null, error: true, initFail: true });
+  });
+
+  it('does not end a run on a LogOutput line quoting the English verdict mid-sentence', () => {
+    expect(parseLine('Process "x": line 5: Could not initialize process? retrying')).toBeNull();
+  });
+
+  // English 11.8: a run with minor errors (e.g. CellPutN on a consolidated cell).
+  it('reads "finished executing with errors" as an error end', () => {
+    expect(parseLine('Process "x":  finished executing with errors. Error file: <TM1ProcessError_20261212_1_x.log> : Cell type is consolidated'))
+      .toEqual({ type: 'end', name: 'x', elapsedSec: null, error: true });
+  });
+
+  it('does not end a run on a LogOutput line quoting "finished executing with errors"', () => {
+    expect(parseLine('Process "x": line 5: finished executing with errors? no')).toBeNull();
+  });
+
   // The `Fehler in Zeile N` head on its own is the detail of an ordinary RUNTIME
   // error, whose real end line still arrives — closing on it would end the run before
   // its own end line and push that line onto the truncated-root path (M3).

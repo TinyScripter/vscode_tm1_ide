@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
+import { nameCharError } from '../../utils/objectNameMessage';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { probeViewKind, createView, deleteView, updateView, type ViewKind } from '../../tm1Rest/cubeApi';
-import { errMsg } from '../../utils/errMsg';
+import { errMsg, rawErrMsg } from '../../utils/errMsg';
 import { logBestEffort } from '../../providers/bestEffortLog';
 import { hierODataPath, isAltHierKey, splitHierKey } from '../../utils/hierKeyPure';
 import { listSubsetElementNames } from '../../tm1Rest/subsetApi';
@@ -9,6 +10,9 @@ import { _dimSelections, _panels, _tempViews, enc, knownNamesFrom, knownNamesPer
 
 export type { ViewDimSelection } from '../../cubeViewer/viewTypes';
 import type { ViewDimSelection } from '../../cubeViewer/viewTypes';
+import { dimsToCheck, pruneMissingMembers, type MissingMembersFix } from '../../cubeViewer/missingMembersPure';
+import { listElementNamesAndLeaves } from '../../tm1Rest/dimensionApi';
+import { fetchDefaultMember } from '../../tm1Rest/dimensionElementsApi';
 import { _fetchDimElements, _fetchViewAxisSubsets, VIEW_AXIS_ELEMENTS_MAX } from './fetch';
 import { _executeView } from './executeView';
 import { _executeMdxInline } from './executeMdxInline';
@@ -193,7 +197,47 @@ export async function refreshCurrentLayout(
       ? await _viewAxisBaseline(panelKey, cubeName, viewName, isPriv, false, rowDims, colDims, config)
       : {};
   const mergedSel: Record<string, any> = { ...baseline, ...viewSel, ...dimSel };
-  await _refreshWithTempView(panelKey, panel, cubeName, rowDims, colDims, titleAssignments, mergedSel, suppressRows, suppressCols, config, reqId, keepUndo);
+  try {
+    await _refreshWithTempView(panelKey, panel, cubeName, rowDims, colDims, titleAssignments, mergedSel, suppressRows, suppressCols, config, reqId, keepUndo);
+  } catch (err) {
+    // Only on TM1's "member not found": no pre-check, so a normal refresh costs nothing extra.
+    if (!/member not found/i.test(rawErrMsg(err))) { throw err; }
+    const fix = await _pruneDeletedMembers(mergedSel, titleAssignments, config);
+    if (!fix) { throw err; }
+    // Remember the cleaned selection and titles, or the next refresh fails the same way.
+    for (const d of Object.keys(dimSel)) {
+      // A pruned entry keeps its kind (elements), so it is still a browser selection.
+      if (fix.sel[d]) { dimSel[d] = fix.sel[d] as typeof dimSel[string]; } else { delete dimSel[d]; }
+    }
+    post(panel, { type: 'titlesReplaced', titles: fix.titles });
+    void vscode.window.showWarningMessage(vscode.l10n.t(
+      'Removed from the selection, no longer on the server: {0}', fix.removed.join(', ')));
+    await _refreshWithTempView(panelKey, panel, cubeName, rowDims, colDims, fix.titles, fix.sel, suppressRows, suppressCols, config, reqId, keepUndo);
+  }
+}
+
+/** One element-name read per affected dimension, then {@link pruneMissingMembers}. */
+async function _pruneDeletedMembers(
+  sel: Record<string, ViewDimSelection>, titles: Record<string, string>, config: Tm1Config,
+): Promise<MissingMembersFix | undefined> {
+  const dims = dimsToCheck(sel, titles);
+  const existing: Record<string, string[]> = {};
+  const fallback: Record<string, string | undefined> = {};
+  await Promise.all(dims.map(async (key) => {
+    const { dim, hier } = splitHierKey(key);
+    // A failed read must not count as an empty hierarchy, or every element of it
+    // looks deleted. Without a list the dimension is left as it is.
+    let names: string[];
+    try { names = (await listElementNamesAndLeaves(config, dim, hier)).names; } catch (e) {
+      console.warn(`[cubeViewer] ${key}: element names unreadable, selection kept: ${errMsg(e)}`);
+      return;
+    }
+    existing[key] = names;
+    if (key in titles) {
+      fallback[key] = (await fetchDefaultMember(dim, hier, config)) ?? names[0];
+    }
+  }));
+  return pruneMissingMembers(sel, titles, existing, fallback);
 }
 
 /**
@@ -292,6 +336,8 @@ export async function _saveView(
   dimAliases: Record<string, string>,
   config: Tm1Config,
 ): Promise<string> {
+  const badName = nameCharError(viewName);
+  if (badName) { throw new Error(badName); }
   const existing = await _assertWritable(config, cubeName, viewName, isPrivate, overwrite);
 
   // Fetch elements for dims with no explicit selection (needed for makeSubset fallback)

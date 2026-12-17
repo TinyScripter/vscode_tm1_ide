@@ -1009,3 +1009,38 @@ describe('findUndefinedVariables — section + real-read line', () => {
     expect(undef.find(u => u.name.toLowerCase() === 'vbar')).toBeUndefined();
   });
 });
+
+// TM1 refuses each of these at compile time (measured 11.8, 2026-12-05); the
+// statement-level check never saw a call inside an expression.
+describe('wrong-arg-count / wrong-param-type — calls nested in an expression', () => {
+  const ids = (code: string) => {
+    const ast = parseTiCode(code);
+    if (!ast.ok) throw new Error('parse failed');
+    return lintTiAst(ast.ast).map(d => d.ruleId);
+  };
+
+  it('reports a wrong argument count on an assignment RHS', () => {
+    expect(ids("s = SUBST('a');")).toContain('wrong-arg-count');
+  });
+
+  it('reports a wrong argument type on an assignment RHS', () => {
+    expect(ids("s = SUBST(1, 2, 3);")).toContain('wrong-param-type');
+  });
+
+  it('reports inside a condition and inside a call argument', () => {
+    expect(ids("IF(DIMIX('d') = 0);\n  x = 1;\nENDIF;")).toContain('wrong-arg-count');
+    expect(ids("ASCIIOutput('f', SUBST('a'));")).toContain('wrong-arg-count');
+  });
+
+  it('a comma or parenthesis inside a string literal does not split arguments', () => {
+    const r = ids("s = SUBST('a,(b', 1, 2) | TRIM('x)');");
+    expect(r).not.toContain('wrong-arg-count');
+    expect(r).not.toContain('wrong-param-type');
+  });
+
+  it('accepts the measured optional arguments', () => {
+    const r = ids("s = TODAY(1);\ns = DATE(1, 1);\nn = SubsetElementGetIndex('d', 's', 'e', 1);\nn = HierarchySubsetElementGetIndex('d', 'h', 's', 'e', 1);\nn = NewDateFormatter('', 'etc/UTC', 'serial', 'full', 'datetime');\ns = FormatDate(1, 'd', n);");
+    expect(r).not.toContain('wrong-arg-count');
+    expect(r).not.toContain('wrong-param-type');
+  });
+});

@@ -148,51 +148,37 @@ export async function scanSource(
 
   try {
     check();
-    progress.report({ message: vscode.l10n.t('Reading chores…'), increment: 20 });
-    try {
-      const ch = await fetchActiveChoreProcesses(cfg);
-      scan.activeChoreProcessesLc = ch.activeLc;
-      scan.tpChores = ch.tpChores;
-    } catch { gaps.push('chores'); }
-
-    check();
-    progress.report({ message: vscode.l10n.t('Reading object names…'), increment: 5 });
-    try {
-      const r = await fetchObjectNames(cfg);
-      scan.objects = r.objects;
-      scan.mdxSources = r.subsetMdx;
-    } catch { gaps.push('object names'); }
-
-    check();
-    progress.report({ message: vscode.l10n.t('Reading MDX views…'), increment: 5 });
-    try {
-      const partial: string[] = [];
-      const views = await fetchAllMdxViews(cfg, partial);
-      gaps.push(...partial);
+    progress.report({ message: vscode.l10n.t('Loading objects…'), increment: 40 });
+    // The server reads do not depend on each other: one wave instead of seven
+    // round trips in a row. A failed read becomes its coverage gap below.
+    const partialViews: string[] = [];
+    const [ch, names, views, runLog, configParams, cubeRules, version] = await Promise.all([
+      fetchActiveChoreProcesses(cfg).catch(() => undefined),
+      fetchObjectNames(cfg).catch(() => undefined),
+      fetchAllMdxViews(cfg, partialViews).catch(() => undefined),
+      fetchProcessRunLog(cfg).catch(() => undefined),
+      fetchConfigParams(cfg).catch(() => undefined),
+      fetchCubeRules(cfg).catch(() => undefined),
+      // The version is cosmetic: the report shows "?" without it.
+      apiRequest('GET', 'Configuration?$select=ProductVersion', undefined, undefined, cfg).catch(() => undefined),
+    ]);
+    // Gaps in the fixed order of the report, not in the order the answers came.
+    if (ch) { scan.activeChoreProcessesLc = ch.activeLc; scan.tpChores = ch.tpChores; } else { gaps.push('chores'); }
+    if (names) { scan.objects = names.objects; scan.mdxSources = names.subsetMdx; } else { gaps.push('object names'); }
+    if (views) {
+      // A read that failed halfway is one gap, not its partial list plus the whole.
+      gaps.push(...partialViews);
       scan.mdxSources = [...(scan.mdxSources ?? []), ...views.map(v => ({ kind: 'view' as const, owner: v.cube, name: v.view, mdx: v.mdx }))];
-    } catch { gaps.push('MDX views'); }
+    } else { gaps.push('MDX views'); }
+    if (runLog) { scan.runLog = runLog; } else { gaps.push('message log'); }
+    if (configParams) { scan.configParams = configParams; } else { gaps.push('tm1s.cfg (needs admin rights)'); }
+    if (cubeRules) { scan.cubeRules = cubeRules; } else { gaps.push('cube rules'); }
+    if (version && isOk(version)) { scan.productVersion = parseBodySafe<{ ProductVersion?: string }>(version, {}).ProductVersion; }
 
     check();
-    progress.report({ message: vscode.l10n.t('Reading the message log…'), increment: 20 });
-    try { scan.runLog = await fetchProcessRunLog(cfg); } catch { gaps.push('message log'); }
-
-    check();
-    progress.report({ message: vscode.l10n.t('Reading tm1s.cfg…'), increment: 5 });
-    try { scan.configParams = await fetchConfigParams(cfg); } catch { gaps.push('tm1s.cfg (needs admin rights)'); }
-
-    check();
-    progress.report({ message: vscode.l10n.t('Reading cube rules…'), increment: 10 });
-    try { scan.cubeRules = await fetchCubeRules(cfg); } catch { gaps.push('cube rules'); }
-
-    check();
-    progress.report({ message: vscode.l10n.t('Resolving process calls…'), increment: 20 });
+    progress.report({ message: vscode.l10n.t('Resolving process calls…'), increment: 30 });
     try { scan.calls = await staticCalls(processes); } catch { gaps.push('process calls'); }
 
-    check();
-    try {
-      const v = await apiRequest('GET', 'Configuration?$select=ProductVersion', undefined, undefined, cfg);
-      if (isOk(v)) { scan.productVersion = parseBodySafe<{ ProductVersion?: string }>(v, {}).ProductVersion; }
-    } catch { /* version is cosmetic — the report shows "?" */ }
     scan.complete = true;
   } catch (e) {
     if (!(e instanceof ScanCancelled)) { throw e; }

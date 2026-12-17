@@ -4,7 +4,7 @@ import { WebviewPanelHost } from '../../webviews/webviewPanelHost';
 import { renderWebviewShell } from '../../webviews/webviewShell';
 import { recordProcessOpen } from '../processEditor/recentBridge';
 import { errMsg } from '../../utils/errMsg';
-import { getConnectedIds, getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getConnectedIds, getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { analyse } from '../../v12Readiness/analysisPure';
 import { compileOnV12 } from './compileCheck';
 import { toHtmlBody, toHtmlDocument, toMarkdown, escHtml, REPORT_CSS, type ReportL10n, type ReportState } from '../../v12Readiness/renderPure';
@@ -120,10 +120,10 @@ export class ReadinessPanel {
           return;
         }
         const pick = targets.length === 1 ? targets[0] : (await vscode.window.showQuickPick(
-          targets.map(x => ({ label: getServerNameByUrl(x.cfg.serverUrl) ?? x.id, target: x })),
+          targets.map(x => ({ label: getServerNameByConfig(x.cfg) ?? x.id, target: x })),
           { placeHolder: t('TM1 12 database to compile against') }))?.target;
         if (!pick) { return; }
-        const name = getServerNameByUrl(pick.cfg.serverUrl) ?? pick.id;
+        const name = getServerNameByConfig(pick.cfg) ?? pick.id;
         // TM1 Applications processes stay out of every count, so they are not sent either.
         const toCompile = e.scan.processes.filter(p => !p.name.toLowerCase().startsWith('}tp_'));
         const go = t('Compile');

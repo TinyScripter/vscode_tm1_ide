@@ -13,14 +13,14 @@ import * as vscode from 'vscode';
 import { renderWebviewShell } from '../../webviews/webviewShell';
 import type { DatasourceType } from '../datasource/types';
 import { escapeHtml as esc } from '../../utils/escapeHtml';
-import type { NewProcessBootstrap } from '../../webviewClient/newProcess/protocol';
+import type { NewProcessBootstrap, WizardPrefill } from '../../webviewClient/newProcess/protocol';
 
 function datalist(id: string, items: string[]): string {
   if (!items.length) { return ''; }
   return `<datalist id="${id}">${items.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
 }
 
-export interface WizardTemplate { id: string; name: string; description: string; }
+export interface WizardTemplate { id: string; name: string; description: string; prefill?: WizardPrefill }
 
 export function buildWizardHtml(
   cubes: string[], dimensions: string[], templates: WizardTemplate[], odbcDsns: string[], cspSource: string, scriptUri: string,
@@ -145,6 +145,7 @@ export function buildWizardHtml(
       <label>${vscode.l10n.t('Data source type')}</label>
       <select id="dsType">${DS_TYPES.map(t => `<option value="${t.value}">${esc(t.label)}</option>`).join('')}</select>
     </div>
+    <div class="hint" id="dsPrefillNote"></div>
 
     <div class="dssec" id="dssec-VIEW">
       <div class="field"><label>${vscode.l10n.t('Cube')}</label><input id="cubeInput" type="text" name="datasourceName" list="cubeList" autocomplete="off"></div>
@@ -235,11 +236,14 @@ export function buildWizardHtml(
     varsSqlHint: vscode.l10n.t('(from SQL columns)'),
     varsAscii: vscode.l10n.t('Column names cannot be retrieved automatically from the file — please enter them manually.'),
     varsNone: vscode.l10n.t('No variables are required for this data source type.'),
+    dsNotPrefilled: vscode.l10n.t('The template uses the data source type "{0}", which this wizard does not offer. Set the data source in the process editor after creating.'),
   };
+  const prefills: NewProcessBootstrap['prefills'] = {};
+  for (const tpl of templates) { if (tpl.prefill) { prefills[tpl.id] = tpl.prefill; } }
 
   return renderWebviewShell({
     cspSource, css, body,
-    globals: { __newProcess: { texts } satisfies NewProcessBootstrap },
+    globals: { __newProcess: { texts, prefills } satisfies NewProcessBootstrap },
     scriptUris: [scriptUri],
   });
 }

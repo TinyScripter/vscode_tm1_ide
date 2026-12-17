@@ -62,14 +62,15 @@ export const DIM_QUERY_BUILTINS: Builtin[] = [
     },
   },
   {
-    // Fill(char, n) — string built from repeating `char` n times. Used by
-    // bedrock-style zero-pad idioms (`Fill('0', 8 - Long(s)) | s`).
+    // Fill(text, n) — `text` repeated until the result is n characters long:
+    // FILL('ab',5) = 'ababa' (E2E 614). Used by bedrock-style zero-pad idioms
+    // (`Fill('0', 8 - Long(s)) | s`).
     name: 'Fill',
     invoke: (args) => {
       expectArity('Fill', args, 2);
       const ch = asString(args[0]);
       const n = Math.max(0, Math.floor(asNumber(args[1], 'Fill', 1)));
-      return ch.repeat(n);
+      return ch === '' ? '' : ch.repeat(Math.ceil(n / ch.length)).slice(0, n);
     },
   },
   {

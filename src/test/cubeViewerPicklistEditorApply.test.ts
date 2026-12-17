@@ -118,7 +118,7 @@ vi.mock('../webviewClient/cubeViewerMonaco/viewSave', () => ({
   handleViewSaveResult: vi.fn(), refreshViewSaveVisibility: vi.fn(),
 }));
 vi.mock('../webviewClient/cubeViewerMonaco/csv', () => ({ buildCsv: vi.fn() }));
-vi.mock('../webviewClient/cubeViewerMonaco/selection', () => ({ clearSelection: vi.fn() }));
+vi.mock('../webviewClient/cubeViewerMonaco/selection', () => ({ clearSelection: vi.fn(), moveSelection: vi.fn() }));
 vi.mock('../webviewClient/cubeViewerMonaco/contextMenu', () => ({
   applyPendingDrillAction: vi.fn(), refreshAliasSubmenu: vi.fn(),
 }));
@@ -283,7 +283,7 @@ describe('webview editor.ts — picklist round trip (Fix round 1, Finding 3)', (
     expect(sendCellEditSpy).not.toHaveBeenCalled();
 
     // Enter commits explicitly.
-    sel.onkeydown?.({ key: 'Enter', preventDefault: () => {} });
+    sel.onkeydown?.({ key: 'Enter', preventDefault: () => {}, stopPropagation: () => {} });
     expect(sendCellEditSpy).toHaveBeenCalledTimes(1);
   });
 

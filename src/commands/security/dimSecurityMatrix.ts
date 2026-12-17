@@ -2,10 +2,10 @@
 // Manager + opener for DimSecurityMatrix webview (all dims × selected groups).
 
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { getHtml } from './dimSecurityMatrixWebview';
 import { listGroups } from '../../security/api/groupsApi';
-import { fetchAllDimPerms, updateDimPerms } from '../../security/api/dimSecurityApi';
+import { fetchAllDimPerms, updateDimPerms, createDimSecurityCube } from '../../security/api/dimSecurityApi';
 import { CubeViewerManager } from '../cubeViewer/manager';
 import { detectMode } from '../../security/core/v12Adapter';
 import type { DimPermLevel, PermLevel } from '../../security/types/permission';
@@ -13,6 +13,8 @@ import type { HostToWebview, WebviewToHost } from '../../webviewClient/securityD
 import { errMsg } from '../../utils/errMsg';
 import { WebviewPanelHost } from '../../webviews/webviewPanelHost';
 import { emptyOnMissingSecurityCube } from './securityCubeNotice';
+import { SecurityCubeMissingError } from '../../security/api/mdxCellset';
+import { listDimensionNames } from '../../tm1Rest/dimensionApi';
 import { postTo } from '../../webviews/typedPost';
 
 const host = new WebviewPanelHost<WebviewToHost>('tm1.dimSecurityMatrix', 'DimSecurityMatrix');
@@ -46,25 +48,51 @@ export async function openDimSecurityMatrix(serverId: string): Promise<void> {
     return;
   }
 
+  // Set while `}DimensionSecurity` does not exist. The first save then creates it,
+  // after a warning: an EMPTY cube hides every dimension from every non-admin
+  // group (live 11.8, scripts/live/dimSecurityCubeCreateProbe.js, 2026-12-12),
+  // and tm1.Update on the missing cube is a 404 — TM1 does not create it.
+  let cubeMissing = false;
+  const readPerms = () => fetchAllDimPerms(cfg).then((p) => { cubeMissing = false; return p; }, (e: unknown) => {
+    if (e instanceof SecurityCubeMissingError) cubeMissing = true;
+    return emptyOnMissingSecurityCube<Record<string, Record<string, DimPermLevel>>>()(e);
+  });
+
   host.open({
     key: serverId,
-    title: `Dimension Security: ${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl}`,
+    title: vscode.l10n.t('Dimension Security: {0}', getServerNameByConfig(cfg) ?? cfg.serverUrl),
     html: getHtml,
     onMessage: async (msg, panel) => {
       if (msg.type === 'ready') {
-        const [groups, perms, mode] = await Promise.all([
-          listGroups(cfg),
-          fetchAllDimPerms(cfg).catch(emptyOnMissingSecurityCube<Record<string, Record<string, DimPermLevel>>>()),
-          detectMode(cfg),
-        ]);
+        const [groups, perms, mode] = await Promise.all([listGroups(cfg), readPerms(), detectMode(cfg)]);
         post(panel, {
           type: 'init',
-          dims: dimListFromPerms(perms),
+          // Without the cube there are no rows to read: list the dimensions instead —
+          // fresh, not the completion cache, which misses a dimension made since connect.
+          dims: cubeMissing ? await listDimensionNames(cfg).catch(() => []) : dimListFromPerms(perms),
           groups,
           perms,
           v12Mode: mode === 'v12',
         });
       } else if (msg.type === 'save') {
+        const failAll = (reason: string) =>
+          post(panel, { type: 'saved', ok: [], errors: msg.changes.map(ch => ({ dim: ch.dim, group: ch.group, reason })) });
+        if (cubeMissing) {
+          const create = vscode.l10n.t('Create and save');
+          const pick = await vscode.window.showWarningMessage(
+            vscode.l10n.t("'{0}' does not exist yet. Once it exists, every group that is not ADMIN loses every dimension until it is given READ or more there. Create it and save?", '}DimensionSecurity'),
+            { modal: true },
+            create,
+          );
+          if (pick !== create) { failAll(vscode.l10n.t('Cancelled')); return; }
+          try {
+            await createDimSecurityCube(cfg);
+            cubeMissing = false;
+          } catch (e) {
+            failAll(errMsg(e));
+            return;
+          }
+        }
         const byDim = new Map<string, Array<{ group: string; level: PermLevel }>>();
         for (const ch of msg.changes) {
           let bucket = byDim.get(ch.dim);
@@ -89,9 +117,7 @@ export async function openDimSecurityMatrix(serverId: string): Promise<void> {
         await Promise.allSettled(tasks);
         post(panel, { type: 'saved', ok: allOk, errors: allErrors });
       } else if (msg.type === 'refresh') {
-        const perms = await fetchAllDimPerms(cfg)
-          .catch(emptyOnMissingSecurityCube<Record<string, Record<string, DimPermLevel>>>());
-        post(panel, { type: 'refreshed', perms });
+        post(panel, { type: 'refreshed', perms: await readPerms() });
       } else if (msg.type === 'openView') {
         await CubeViewerManager.open('}DimensionSecurity', cfg);
       }

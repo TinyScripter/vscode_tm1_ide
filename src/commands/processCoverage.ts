@@ -9,13 +9,14 @@ import { escapeHtml } from '../utils/escapeHtml';
 import { errMsg } from '../utils/errMsg';
 import { askParamsInPanel, answerParamAsk } from './processEditor/processParams';
 import type { ParamsAnswer } from '../webviewClient/_shared/paramPromptProtocol';
-import { getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { formatServerLabel } from '../serverState/state';
 import { walkCoverage } from './processCoverageWalk';
 import {
   SECTIONS, buildModel, branchStatus, lineKey, mergedHits, percent, procedureName, sameSections, summarize,
   type BranchDef, type CoverageModel, type CoverageRun, type Section, type Sections,
 } from './processCoveragePure';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
+import { fmtDateTime } from '../utils/displayFormat';
 
 /**
  * "Run with Coverage": run the process in the debugger and show which
@@ -192,7 +193,7 @@ function renderSection(s: Section, st: State): string {
 }
 
 function body(st: State): string {
-  const runRows = st.runs.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(new Date(r.at).toLocaleString())}</td>`
+  const runRows = st.runs.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(fmtDateTime(r.at))}</td>`
     + `<td>${escapeHtml(r.params.map(p => `${p.Name}=${p.Value}`).join(', ') || '–')}</td>`
     + `<td>${escapeHtml(r.cancelled ? vscode.l10n.t('recording stopped, process ran to the end') : r.status)}</td>`
     + `<td>${escapeHtml(r.cap <= 1 ? '–' : `≤${r.cap}`)}</td><td>${(r.durationMs / 1000).toFixed(1)} s</td></tr>`).join('');
@@ -252,7 +253,7 @@ export async function doRun(st: State, panel: vscode.WebviewPanel, cap: number):
 }
 
 async function runOnce(st: State, panel: vscode.WebviewPanel, cap: number): Promise<void> {
-  const server = formatServerLabel(st.cfg.serverUrl, getServerNameByUrl) || st.cfg.serverUrl;
+  const server = formatServerLabel(st.cfg) || st.cfg.serverUrl;
   const RUN = vscode.l10n.t('Run');
   const ok = await vscode.window.showWarningMessage(
     vscode.l10n.t('Run "{0}" on {1} for real?', st.processName, server),
@@ -328,7 +329,7 @@ export async function runProcessCoverageCommand(cfg: Tm1Config, processName: str
     return;
   }
   const st: State = { cfg, processName, sections, model: buildModel(sections), runs: [], running: false, cap: 1 };
-  const label = formatServerLabel(cfg.serverUrl, getServerNameByUrl);
+  const label = formatServerLabel(cfg);
   const panel = host.open({
     key,
     title: `${label ? `${label} : ` : ''}${vscode.l10n.t('Coverage')}: ${processName}`,

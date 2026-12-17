@@ -1,6 +1,6 @@
 // src/commands/security/userGroupManager.ts
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { getHtml } from './userGroupManagerWebview';
 import { rememberColumnWidths } from '../../webviews/columnWidthStore';
 import {
@@ -10,6 +10,7 @@ import { listGroups, createGroup, deleteGroup } from '../../security/api/groupsA
 import { getUserGroups, setUserGroups } from '../../security/api/membershipApi';
 import { listClientAliasAttributes, fetchClientAliasValues } from '../../security/api/clientAliasApi';
 import { detectMode } from '../../security/core/v12Adapter';
+import { userNameHasReservedChars } from '../../security/core/userValidators';
 import type { HostToWebview, WebviewToHost } from '../../webviewClient/securityUserGroup/protocol';
 import { WebviewPanelHost } from '../../webviews/webviewPanelHost';
 import { keyedStore } from '../../utils/keyedStore';
@@ -74,7 +75,7 @@ export async function openUserGroupManager(serverId: string): Promise<void> {
 
   const panel = host.open({
     key: serverId,
-    title: `TM1 Security Manager: ${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl}`,
+    title: `TM1 Security Manager: ${getServerNameByConfig(cfg) ?? cfg.serverUrl}`,
     html: getHtml,
     onMessage: async (msg, panel) => {
       if (msg.type === 'ready') {
@@ -101,6 +102,10 @@ export async function openUserGroupManager(serverId: string): Promise<void> {
         post(panel, { type: 'refreshed', users, groups });
       } else if (msg.type === 'createUser') {
         await createUser(cfg, msg.input);
+        if (userNameHasReservedChars(msg.input.name)) {
+          void vscode.window.showInformationMessage(vscode.l10n.t(
+            'User "{0}" created. IBM: user names with \\ / : * ? " < > | cannot save private objects.', msg.input.name));
+        }
         post(panel, { type: 'userCreated', user: { name: msg.input.name, type: msg.input.type, disabled: false, groups: msg.input.groups } });
       } else if (msg.type === 'deleteUser') {
         await deleteUser(cfg, msg.userName);

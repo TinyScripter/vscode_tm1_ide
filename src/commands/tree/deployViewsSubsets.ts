@@ -14,13 +14,15 @@
  */
 
 import * as vscode from 'vscode';
+import { mapLimit } from '../../utils/mapLimit';
 import { errMsg } from '../../utils/errMsg';
-import { getConnectedIds, getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
 import type { Tm1TreeNode } from '../../providers/tm1TreeNodes';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { probeViewKind } from '../../tm1Rest/cubeApi';
 import { subsetExists } from '../../tm1Rest/subsetApi';
 import { copySubsetToServer, copyViewToServer } from '../deploy/copyOne';
+import { otherInstanceIds } from '../deploy/pickTarget';
 
 /** What should happen on a name conflict. */
 type ConflictChoice = 'overwrite' | 'skip' | 'cancel';
@@ -44,7 +46,7 @@ interface Target { id: string; cfg: Tm1Config; label: string }
  * no other connected server, or the user cancelled.
  */
 async function pickTarget(sourceServerId: string, title: string): Promise<Target | null> {
-  const targetIds = getConnectedIds().filter(id => id !== sourceServerId);
+  const targetIds = otherInstanceIds(sourceServerId);
   if (targetIds.length === 0) {
     vscode.window.showInformationMessage(
       vscode.l10n.t('No other connected servers. Connect a target server first.'));
@@ -160,22 +162,22 @@ async function runDeploy<T>(
     // The checking step runs INSIDE the progress display too. It is a
     // network call per item and used to happen before it — with a large
     // selection, the UI hung there without any comment.
-    const existing: T[] = [];
+    // Read-only, so four at a time; the writes below stay one by one,
+    // because a subset write may ask a modal question.
     let checked = 0;
-    for (const item of nodes) {
-      if (token.isCancellationRequested) { aborted = true; return; }
+    const exists = await mapLimit(nodes, 4, async (item) => {
+      if (token.isCancellationRequested) { return false; }
       checked++;
       progress.report({
         message: vscode.l10n.t('Checking {0} ({1}/{2})…', opts.nameOf(item), String(checked), String(nodes.length)),
       });
-      try {
-        if (await opts.existsOnTarget(item, target.cfg)) { existing.push(item); }
-      } catch {
-        // Not determinable means "does not exist": the write attempt will
-        // soon say what is actually going on, and a prompt built on guesses
-        // would be worthless.
-      }
-    }
+      // Not determinable means "does not exist": the write attempt will
+      // soon say what is actually going on, and a prompt built on guesses
+      // would be worthless.
+      return opts.existsOnTarget(item, target.cfg).catch(() => false);
+    });
+    if (token.isCancellationRequested) { aborted = true; return; }
+    const existing = nodes.filter((_, i) => exists[i]);
 
     // Check first, then ask. A conflict that only shows up while writing
     // would already be half written.
@@ -239,7 +241,9 @@ export async function deployViewsToServerCommand(node?: Tm1TreeNode, selection?:
   await runDeploy(views, {
     sourceServerId: source.id,
     sourceCfg: source.cfg,
-    pickTitle: vscode.l10n.t('Deploy {0} views to which server?', String(views.length)),
+    pickTitle: views.length === 1
+      ? vscode.l10n.t('Deploy 1 view to which server?')
+      : vscode.l10n.t('Deploy {0} views to which server?', String(views.length)),
     progressTitle: vscode.l10n.t('Deploying views…'),
     nameOf: n => `${n.meta.cubeName as string} / ${n.meta.viewName as string}`,
     existsOnTarget: async (n, cfg) => await probeViewKind(
@@ -272,7 +276,9 @@ export async function deploySubsetsToServerCommand(node?: Tm1TreeNode, selection
   await runDeploy(subsets, {
     sourceServerId: source.id,
     sourceCfg: source.cfg,
-    pickTitle: vscode.l10n.t('Deploy {0} subsets to which server?', String(subsets.length)),
+    pickTitle: subsets.length === 1
+      ? vscode.l10n.t('Deploy 1 subset to which server?')
+      : vscode.l10n.t('Deploy {0} subsets to which server?', String(subsets.length)),
     progressTitle: vscode.l10n.t('Deploying subsets…'),
     nameOf: n => `${n.meta.dimName as string} / ${n.meta.subsetName as string}`,
     existsOnTarget: (n, cfg) => subsetExists(

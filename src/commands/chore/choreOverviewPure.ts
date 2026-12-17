@@ -59,6 +59,15 @@ function parseAnchor(startTime: string): { epoch: number; offMin: number } | nul
   return { epoch: utcMs - offMin * 60000, offMin };
 }
 
+/**
+ * The StartTime as an instant (ISO UTC), so `04:00+01:00` (v12) and
+ * `04:00:00+01:00` (v11) compare equal (E2E git-F2). Unparseable text stays.
+ */
+export function startInstant(startTime: string | null): string | null {
+  const a = startTime ? parseAnchor(startTime) : null;
+  return a && Number.isFinite(a.epoch) ? new Date(a.epoch).toISOString() : startTime;
+}
+
 /** Convert a TM1 Frequency duration `P<d>DT<h>H<m>M<s>S` to milliseconds (null if unparseable). */
 function frequencyMs(freq: string): number | null {
   const m = /^P(\d+)DT(\d+)H(\d+)M(\d+)S$/.exec(freq);

@@ -65,6 +65,9 @@ export function buildChoreEditorL10n(): L10nMap {
     colType: vscode.l10n.t('Type'),
     colValue: vscode.l10n.t('Value'),
     nameRequired: vscode.l10n.t('Name must not be empty.'),
+    startDateRequired: vscode.l10n.t('Pick a start date.'),
+    startHourInvalid: vscode.l10n.t('Start hour must be a whole number from 0 to 23.'),
+    startMinuteInvalid: vscode.l10n.t('Start minute must be a whole number from 0 to 59.'),
     // `{0}` filled client-side with the 1-based task number.
     taskNoProcess: vscode.l10n.t('Task {0} has no process chosen.'),
     // `{0}` filled client-side with the error message.

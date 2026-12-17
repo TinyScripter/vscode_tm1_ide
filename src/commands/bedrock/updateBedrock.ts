@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
+import { showBedrockFailures } from './reportFailures';
 import { fetchLatestBedrockRelease, bedrockEditionFor, httpsJsonFetcher, httpsZipFetcher } from '../../bedrock/bedrockRelease';
 import { loadBedrockManifestFor } from '../../bedrock/bedrockManifest';
 import { detectBedrock } from '../../bedrock/bedrockDetector';
 import { installBedrockManifest } from '../../bedrock/bedrockInstaller';
 import { getServerConfig } from '../../serverState/state';
 import { fetchNamesOrThrow } from '../../providers/fetchNames';
-import { upsertProcess } from '../../tm1Rest/processApi';
+import { upsertProcesses } from '../../tm1Rest/processApi';
 import { setBedrockInstalled } from '../../bedrock/bedrockStateCache';
 import { errMsg } from '../../utils/errMsg';
 
@@ -60,14 +61,14 @@ export async function updateBedrock(node?: { meta?: { serverId?: string } }): Pr
         setBedrockInstalled(serverId, true);
         const result = await installBedrockManifest(
           cfg, manifest,
-          async (c, name, payload) => { await upsertProcess(c, name, payload); },
-          p => progress.report({ message: `${p.done}/${p.total}: ${p.current}`, increment: 100 / p.total }),
+          upsertProcesses,
+          p => progress.report({ message: `${p.done}/${p.total}: ${p.current}`, increment: (100 * p.step) / p.total }),
         );
         const msg = result.failed.length
           ? vscode.l10n.t('Bedrock {0}: {1} processes updated, {2} failed.', rel.tag, result.installed, result.failed.length)
           : vscode.l10n.t('Bedrock {0}: {1} processes updated.', rel.tag, result.installed);
         if (result.failed.length) {
-          vscode.window.showWarningMessage(msg + '\n\n' + vscode.l10n.t('Errors: {0}', result.failed.map(f => `${f.name}: ${f.error}`).join('\n')));
+          showBedrockFailures(msg, result.failed);
         } else {
           vscode.window.showInformationMessage(msg);
         }

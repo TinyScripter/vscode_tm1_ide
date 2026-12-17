@@ -20,7 +20,11 @@ import type { Tm1TreeNode } from '../../providers/tm1TreeNodes';
 import type { Tm1TreeDataProvider } from '../../providers/tm1TreeDataProvider';
 import { collect, confirmDelete, runDelete } from '../tree/deleteViewsSubsets';
 
-const VALID_SANDBOX_RE = /^[A-Za-z0-9_\- .]+$/;
+// Any letter or digit (accented, CJK …), not only ASCII. TM1 itself accepted every character
+// tried — v11 even \ / * ? and tab, v12 every letter and [ ] { } ! # % & + = @ ^ ~ ( ) $
+// (2026-12-12, scripts/live/sandboxNameProbe.js);
+// the narrower set keeps names safe to type in TI and in file paths.
+const VALID_SANDBOX_RE = /^[\p{L}\p{N}_\- .]+$/u;
 
 export function registerSandboxCommands(
   context: vscode.ExtensionContext,

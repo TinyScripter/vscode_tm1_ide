@@ -16,6 +16,7 @@ import { renderWebviewShell } from '../webviews/webviewShell';
 import { COLUMN_RESIZE_CSS, columnResizeScript } from '../webviews/columnResize';
 import { savedColumnWidths, rememberColumnWidths } from '../webviews/columnWidthStore';
 import { errMsg } from '../utils/errMsg';
+import { readNumberSetting } from '../utils/numberSetting';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 import { postTo } from '../webviews/typedPost';
 import type { HostToWebview as Tm1TopToWebview, Tm1TopBootstrap, WebviewToHost } from '../webviewClient/tm1Top/protocol';
@@ -257,7 +258,7 @@ async function openTm1TopPanel(context: vscode.ExtensionContext, target: Tm1TopT
   function schedule(): void {
     if (timer) { clearInterval(timer); timer = undefined; }
     if (!paused && panel.visible && alive()) {
-      const ms = Math.max(250, vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshMs') ?? 2000);
+      const ms = readNumberSetting('tm1.threadRefreshMs');
       timer = setInterval(() => { void refresh(); }, ms);
       void refresh();
     }
@@ -332,7 +333,7 @@ async function openTm1TopPanel(context: vscode.ExtensionContext, target: Tm1TopT
       bridge = undefined;
       const runtime = await resolveNativeRuntime({ nativeApiPath: vscode.workspace.getConfiguration('tm1').get<string>('nativeApiPath'), extensionPath: context.extensionPath, storagePath: context.globalStorageUri.fsPath });
       if (!alive()) { return; }
-      bridge = new Tm1TopBridge({ ...runtime, timeoutMs: vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshTimeoutMs') ?? 5000 });
+      bridge = new Tm1TopBridge({ ...runtime, timeoutMs: readNumberSetting('tm1.threadRefreshTimeoutMs') });
       if (!alive()) { return; }
       ready = true;
     } catch (error) { postError(error); }
@@ -357,7 +358,7 @@ function nativeHost(url: string): string {
 
 async function listNativeServers(context: vscode.ExtensionContext, adminHost: string): Promise<string[]> {
   const runtime = await resolveNativeRuntime({ nativeApiPath: vscode.workspace.getConfiguration('tm1').get<string>('nativeApiPath'), extensionPath: context.extensionPath, storagePath: context.globalStorageUri.fsPath });
-  const probe = new Tm1TopBridge({ ...runtime, timeoutMs: vscode.workspace.getConfiguration('tm1').get<number>('threadRefreshTimeoutMs') ?? 5000 });
+  const probe = new Tm1TopBridge({ ...runtime, timeoutMs: readNumberSetting('tm1.threadRefreshTimeoutMs') });
   let servers: string[];
   try { servers = await probe.enumServers(adminHost); } finally { probe.dispose(); }
   if (servers.length === 0) { throw new Error(vscode.l10n.t('No native TM1 servers are registered on admin host {0}. Check the registration, then refresh.', adminHost)); }

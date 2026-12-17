@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { readFile } from 'fs/promises';
 import type { L10nMap } from '../webviewClient/_shared/l10n';
 
 /**
@@ -26,6 +27,19 @@ export function monacoEditorUris(webview: vscode.Webview, extensionUri: vscode.U
     iconUri: (theme, name) =>
       webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'icons', theme, `${name}.svg`)).toString(),
   };
+}
+
+/**
+ * Read the Monaco bundle once in the background, a few seconds after start:
+ * only the FIRST delivery to a webview was slow (vendor load 1095 ms vs
+ * ~240 ms after, 2026-12-16, local Windows), likely the virus scan and a cold
+ * file cache. shortcut: unmeasured guess, drop it if the first open stays slow.
+ */
+export function warmMonacoVendor(extensionUri: vscode.Uri): vscode.Disposable {
+  const timer = setTimeout(() => {
+    readFile(vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'monaco-vendor.js').fsPath).catch(() => undefined);
+  }, 5000);
+  return { dispose: () => clearTimeout(timer) };
 }
 
 /** Icons of the edit-menu button and its rows; spread into the editor's icon map. */

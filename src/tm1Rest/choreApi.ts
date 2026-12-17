@@ -3,6 +3,7 @@ import type { Tm1Config } from './transport/types';
 import { parseODataValueBody, parseBody } from './parseRest';
 import { encodeODataKey } from '../utils/odataKey';
 import { isOk } from './httpError';
+import { ERR_CONTEXT } from '../utils/errContext';
 
 /** Subset of chore fields commonly read from `/Chores?$select=...`. */
 export interface Tm1Chore {
@@ -10,17 +11,16 @@ export interface Tm1Chore {
   Active?: boolean;
   StartTime?: string | null;
   Frequency?: string | null;
-  DST?: boolean;
   ExecutionMode?: string | null;
 }
 
 const DEFAULT_EXECUTE_TIMEOUT_MS = 60_000;
 
 /**
- * GET /Chores — list chores with optional $select.
- * @param select OData $select clause (defaults to "Name,Active,StartTime,DST").
+ * GET /Chores — list chores with the given $select.
+ * @param select OData $select clause.
  */
-export async function listChores(cfg: Tm1Config, select = 'Name,Active,StartTime,DST'): Promise<Tm1Chore[]> {
+export async function listChores(cfg: Tm1Config, select: string): Promise<Tm1Chore[]> {
   const res = await apiRequest('GET', `Chores?$select=${select}`, undefined, undefined, cfg);
   assertOk(res);
   return parseODataValueBody<Tm1Chore>(res);
@@ -137,7 +137,7 @@ export async function choreExists(cfg: Tm1Config, name: string): Promise<boolean
 /** POST /Chores — create a chore. Body is the full payload. */
 export async function createChore(cfg: Tm1Config, body: Record<string, any>): Promise<void> {
   const res = await apiRequest('POST', 'Chores', JSON.stringify(body), undefined, cfg);
-  assertOk(res, 'Chore could not be created');
+  assertOk(res, ERR_CONTEXT.choreCreate);
 }
 
 /** PATCH /Chores('<name>') with arbitrary payload. */
@@ -145,7 +145,7 @@ export async function updateChore(
   cfg: Tm1Config,
   name: string,
   body: Record<string, any>,
-  errorMsg = 'Chore could not be saved',
+  errorMsg: string = ERR_CONTEXT.choreSave,
 ): Promise<void> {
   const enc = encodeODataKey(name);
   const res = await apiRequest('PATCH', `Chores('${enc}')`, JSON.stringify(body), undefined, cfg);
@@ -156,7 +156,7 @@ export async function updateChore(
 export async function deleteChore(cfg: Tm1Config, name: string): Promise<void> {
   const enc = encodeODataKey(name);
   const res = await apiRequest('DELETE', `Chores('${enc}')`, undefined, undefined, cfg);
-  assertOk(res, 'Chore could not be deleted');
+  assertOk(res, ERR_CONTEXT.choreDelete);
 }
 
 /**

@@ -1,12 +1,12 @@
 // src/security/api/elementSecurityApi.ts
 import { apiRequest } from '../../tm1Rest/client';
-import { assertOk } from '../../tm1Rest/transport/http';
 import { odataErrorMessage } from '../../tm1Rest/parseRest';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { ODataError } from '../../tm1Rest/odataTypes';
 import type { ElementPermLevel } from '../types/permission';
 import { encodeODataKey, escapeMdx } from '../../utils/odataKey';
 import { elementRef } from './_odata';
+import { writeCellsWithFallback } from '../../tm1Rest/cellBatch';
 import { executeMdxCellset } from './mdxCellset';
 
 function encodeCubePath(name: string): string { return encodeODataKey(name); }
@@ -99,29 +99,14 @@ export async function updateElementPerms(
 ): Promise<ElementSaveResult> {
   if (changes.length === 0) return { ok: [], errors: [] };
   const cubePath = `Cubes('%7DElementSecurity_${encodeCubePath(dimName)}')/tm1.Update`;
-  const results: PromiseSettledResult<{ element: string; group: string }>[] = [];
-  for (let i = 0; i < changes.length; i += UPDATE_CONCURRENCY) {
-    const slice = changes.slice(i, i + UPDATE_CONCURRENCY);
-    const settled = await Promise.allSettled(slice.map(async ch => {
-      const body = JSON.stringify({
-        Cells: [{ 'Tuple@odata.bind': [elementRef(dimName, ch.element), elementRef('}Groups', ch.group)] }],
-        Value: ch.level,
-      });
-      const res = await apiRequest('POST', cubePath, body, undefined, cfg);
-      assertOk(res, `updateElementPerms[${ch.element}/${ch.group}]`);
-      return { element: ch.element, group: ch.group };
-    }));
-    results.push(...settled);
-  }
-  const ok: Array<{ element: string; group: string }> = [];
-  const errors: Array<{ element: string; group: string; reason: string }> = [];
-  results.forEach((r, i) => {
-    if (r.status === 'fulfilled') ok.push(r.value);
-    else errors.push({
-      element: changes[i].element,
-      group: changes[i].group,
-      reason: String((r.reason as Error).message ?? r.reason),
-    });
+  const cell = (ch: ElementPermChange) => ({
+    Cells: [{ 'Tuple@odata.bind': [elementRef(dimName, ch.element), elementRef('}Groups', ch.group)] }],
+    Value: ch.level,
   });
-  return { ok, errors };
+  // Batched first (450 cells: 10.6 s one by one on 11.8); what TM1 rejects goes cell by cell below.
+  const r = await writeCellsWithFallback(cfg, cubePath, changes, cell, ch => `updateElementPerms[${ch.element}/${ch.group}]`, UPDATE_CONCURRENCY);
+  return {
+    ok: r.ok.map(ch => ({ element: ch.element, group: ch.group })),
+    errors: r.errors.map(e => ({ element: e.change.element, group: e.change.group, reason: e.reason })),
+  };
 }

@@ -73,6 +73,23 @@ export class DimensionApi {
     assertOk(res, `createElement('${name}')`);
   }
 
+  /**
+   * Type of an element looked up by key, or undefined when it does not exist.
+   * The key lookup resolves case, spaces and aliases like TM1 does and costs ~1 ms.
+   */
+  async existingElementType(hier: string, name: string): Promise<ElementType | undefined> {
+    const res = await this._fetch(
+      'GET',
+      `Dimensions('${encKey(this.opts.dimName)}')/Hierarchies('${encKey(hier)}')/Elements('${encKey(name)}')?$select=Type`,
+      undefined,
+      undefined,
+      this.opts.config,
+    );
+    if (res.statusCode === 404) return undefined;
+    assertOk(res, `existingElementType('${name}')`);
+    return CODE_BY_TM1_TYPE[parseBody<{ Type: string }>(res).Type];
+  }
+
   async createElements(hier: string, els: Array<{ name: string; type: ElementType }>): Promise<void> {
     if (els.length === 0) return;
     const res = await this._fetch(
@@ -398,9 +415,10 @@ export class DimensionApi {
    * Loads a complete or partial snapshot.
    * @param hierFilter when set, only the named hierarchies are loaded
    *   (a memory optimization for large dimensions with many hierarchies).
+   * @param knownHierarchies the hierarchy list, when the caller just read it.
    */
-  async fetchSnapshot(dim: string, hierFilter?: string[]): Promise<DimSnapshot> {
-    const hierarchies = await this.fetchHierarchyList(dim);
+  async fetchSnapshot(dim: string, hierFilter?: string[], knownHierarchies?: string[]): Promise<DimSnapshot> {
+    const hierarchies = knownHierarchies ?? await this.fetchHierarchyList(dim);
     const targetHiers = hierFilter
       ? hierarchies.filter(h => hierFilter.includes(h))
       : hierarchies;
@@ -427,11 +445,16 @@ export async function listDimensionNames(cfg: Tm1Config, timeoutMs?: number): Pr
   return (parsed.value ?? []).map((d) => d.Name);
 }
 
-/** GET /Dimensions?$select=Name,Hierarchies — returns dim+hier rows. */
+/**
+ * GET /Dimensions with the hierarchy names expanded — returns dim+hier rows.
+ * `$select=Name,Hierarchies` is NOT enough: a navigation property in
+ * `$select` comes back as `Hierarchies@odata.navigationLink` only, no array
+ * (measured 2026-12-06 on 11.8 and 12.5), which left every row without hierarchies.
+ */
 export async function listDimensionsWithHierarchies(
   cfg: Tm1Config, timeoutMs?: number,
 ): Promise<DimensionWithHierarchiesRow[]> {
-  const res = await apiRequest('GET', 'Dimensions?$select=Name,Hierarchies', undefined, timeoutMs, cfg);
+  const res = await apiRequest('GET', 'Dimensions?$select=Name&$expand=Hierarchies($select=Name)', undefined, timeoutMs, cfg);
   if (!isOk(res)) { return []; }
   const parsed = parseBodySafe<ODataValueEnvelope<DimensionWithHierarchiesRow>>(res, {});
   return parsed.value ?? [];

@@ -27,11 +27,27 @@ export function installCopyCutProxy(
   editor: monacoType.editor.IStandaloneCodeEditor,
   post: (msg: { type: 'requestCopy'; text: string }) => void,
 ): void {
+  // Text selected outside the editor (a side panel, a hover) does not take the
+  // editor's text focus — Monaco cancels the mousedown. Such a selection wins
+  // Ctrl+C below; once the user selects in the code again, it is dropped.
+  const outsideSelection = (): Selection | null => {
+    const s = window.getSelection();
+    return s && !s.isCollapsed && !editor.getDomNode()?.contains(s.anchorNode) ? s : null;
+  };
+  editor.onDidChangeCursorSelection(() => { outsideSelection()?.removeAllRanges(); });
+
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     if (!editor.hasTextFocus()) { return; }
     if (!((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey)) { return; }
     const key = e.key.toLowerCase();
     if (key !== 'c' && key !== 'x') { return; }
+    const outside = outsideSelection()?.toString();
+    if (outside) {
+      e.preventDefault();
+      e.stopPropagation();
+      post({ type: 'requestCopy', text: outside });
+      return;
+    }
     const model = editor.getModel();
     if (!model) { return; }
 

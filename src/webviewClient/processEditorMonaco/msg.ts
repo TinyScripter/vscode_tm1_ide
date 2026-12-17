@@ -15,8 +15,10 @@ import { updateAllLineCountBadges, switchToSection } from './sections';
 import { clearReferences } from '../_shared/monacoReferences';
 import { rerenderParameters, rerenderDataSource, rerenderVariables } from './init';
 import { setSecurity } from './parameters';
+import { openConflictDialog } from './conflictDialog';
 import { answerProbe, applyExternalSections, enableFileMode } from './fileMode';
 import { hideSaveBanner, showSaveBanner } from './save';
+import { requestLint, scheduleLint } from './lint';
 import {
   receiveCubes, receiveViews, receiveDimensions, receiveSubsets,
   receiveCubeDimensions, receiveAsciiPreview,
@@ -49,6 +51,8 @@ export {};
 
 const L = getL10n();
 
+let lastV12Mode: boolean | undefined;
+
 export function initMsgHandler(): void {
   window.addEventListener('message', (ev: MessageEvent<HostToWebview | null | undefined>) => {
     const msg = ev.data;
@@ -58,11 +62,20 @@ export function initMsgHandler(): void {
       case 'askParams':
         showParamPrompt(msg);
         break;
-      case 'v12ModeChanged':
-        setV12Mode(!!msg.v12Mode);
+      case 'v12ModeChanged': {
+        const on = !!msg.v12Mode;
+        setV12Mode(on);
+        // The v12-deprecated rule depends on the mode: re-lint on a real switch, not on the next
+        // keystroke (E2E editor-F1). The first post comes before the content, nothing to lint yet.
+        if (lastV12Mode !== undefined && lastV12Mode !== on) { requestLint(); }
+        lastV12Mode = on;
         break;
+      }
       case 'snippets':
         receiveSnippets(msg.snippets);
+        break;
+      case 'relint':
+        scheduleLint();
         break;
       case 'revealSectionLine': {
         switchToSection(msg.section);
@@ -132,6 +145,9 @@ export function initMsgHandler(): void {
         editor.executeEdits('tm1-insert', [{ range, text: indent ? text.replace(/\n/g, `\n${indent}`) : text, forceMoveMarkers: true }]);
         break;
       }
+      case 'conflictOpen':
+        openConflictDialog(msg);
+        break;
       case 'monacoSetParameters': {
         rerenderParameters(msg.parameters ?? []);
         break;

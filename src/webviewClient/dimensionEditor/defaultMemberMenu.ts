@@ -2,7 +2,7 @@
 //
 // Menu logic for the default member. A module of its own, because the only
 // real branches live here and can thus be tested without a DOM.
-import type { ContextMenuItem } from './contextMenu';
+import type { ContextMenuItem } from '../_shared/contextMenu';
 // Do NOT import from `tm1Rest` — `webview-no-tm1rest` forbids that even for
 // type-only imports. The shared type therefore lives in `dimensionEditor/model`.
 import type { DefaultMemberState } from '../../dimensionEditor/model';

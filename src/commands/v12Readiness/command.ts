@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 import { analyse } from '../../v12Readiness/analysisPure';
 import { scanSource } from './scan';
@@ -21,7 +21,7 @@ export function registerV12ReadinessCommand(context: vscode.ExtensionContext): v
         vscode.window.showInformationMessage(vscode.l10n.t('The v12 readiness check reads a TM1 11 database. This server already runs TM1 12.'));
         return;
       }
-      const displayName = getServerNameByUrl(cfg.serverUrl) ?? serverId;
+      const displayName = getServerNameByConfig(cfg) ?? serverId;
       const scan = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('v12 Readiness Check: {0}', displayName), cancellable: true },
         (progress, token) => scanSource(cfg, displayName, token, progress),

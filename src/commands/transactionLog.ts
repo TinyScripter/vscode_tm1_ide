@@ -5,9 +5,11 @@ import {
   fetchTransactionLogEntries, type TransactionLogQuery,
 } from '../tm1Rest/transactionLogApi';
 import { getCubeDimensionNames } from '../tm1Rest/cubeApi';
+import { listElementNames } from '../tm1Rest/dimensionApi';
 import { WebviewPanelHost } from '../webviews/webviewPanelHost';
 import { renderWebviewShell } from '../webviews/webviewShell';
 import { COLUMN_RESIZE_CSS, columnResizeScript } from '../webviews/columnResize';
+import { FILTER_COMBO_CSS } from '../webviews/filterComboCss';
 import { savedColumnWidths, rememberColumnWidths } from '../webviews/columnWidthStore';
 import type { TxBootstrap, WebviewToHost } from '../webviewClient/transactionLog/protocol';
 import {
@@ -17,11 +19,13 @@ import {
 import { readCellValues } from '../tm1Rest/cellValues';
 import { updateCells } from '../cubeViewer/cubeWriteApi';
 import { CubeViewerManager } from './cubeViewer/manager';
-import { getServerNameByUrl, formatServerLabel } from '../serverState/state';
+import { formatServerLabel } from '../serverState/state';
 import { formatTreeError } from '../providers/tm1TreeDataProviderPure';
 import { isOk } from '../tm1Rest/httpError';
+import { bisectWrite } from '../tm1Rest/cellBatch';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 import { postTo } from '../webviews/typedPost';
+import { fetchNames } from '../providers/fetchNames';
 import type { HostToWebview } from '../webviewClient/transactionLog/protocol';
 
 /**
@@ -81,6 +85,13 @@ const CSS = `
     background-repeat: no-repeat; background-position: right 4px center; background-size: 12px 12px;
   }
   .toolbar input[list]::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; }
+  /* The filter pickers look like the fields next to them: same border and size. */
+  .toolbar .title-combo-btn {
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 2px;
+    padding: 3px 20px 3px 6px; font-size: 12px; min-width: 130px; max-width: 220px;
+  }
+  .toolbar .title-combo-btn:focus { outline: 1px solid var(--vscode-focusBorder); border-color: var(--vscode-focusBorder); }
+  #dimFilters { display: contents; }
   .toolbar input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.7; }
   .toolbar input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity: 1; }  .toolbar label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--vscode-descriptionForeground); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--vscode-charts-green, #4caf50); display: inline-block; flex-shrink: 0; }
@@ -116,7 +127,10 @@ const CSS = `
 function body(): string {
   const windowLabel = (h: number): string => h < 24
     ? vscode.l10n.t('Last {0} h', h)
-    : vscode.l10n.t('Last {0} d', Math.round(h / 24));
+    : Math.round(h / 24) === 1 ? vscode.l10n.t('Last day') : vscode.l10n.t('Last {0} d', Math.round(h / 24));
+  // Preselected window 1 h: TM1 reads the log backwards from the newest entry to the
+  // window start, so the time grows with the window. Velowerk 11.8, 2026-12-12, busy log:
+  // 10 min 79 ms, 1 h 4.9 s, 3 h 20 s, 24 h 92 s (0 matching rows in each).
   return `
 <div class="toolbar">
   <span class="title"><span class="dot" id="dot"></span>${vscode.l10n.t('Transaction Log')}</span>
@@ -124,12 +138,11 @@ function body(): string {
   <label>${vscode.l10n.t('To')} <input id="toInput" type="datetime-local" title="${vscode.l10n.t('Empty means: up to now.')}" /></label>
   <label>${vscode.l10n.t('Quick window')} <select id="winSel">
     <option value="">–</option>
-    ${WINDOW_HOURS.map((h) => `<option value="${h}"${h === 24 ? ' selected' : ''}>${windowLabel(h)}</option>`).join('\n    ')}
+    ${WINDOW_HOURS.map((h) => `<option value="${h}"${h === 1 ? ' selected' : ''}>${windowLabel(h)}</option>`).join('\n    ')}
   </select></label>
-  <label>${vscode.l10n.t('Cube')} <input id="cubeInput" type="text" list="cubeList" placeholder="${vscode.l10n.t('exact name')}" title="${vscode.l10n.t('Exact cube name. TM1 offers no substring search on the transaction log, so a partial name finds nothing. The list suggests the cubes of the rows already loaded.')}" /></label>
-  <datalist id="cubeList"></datalist>
-  <label>${vscode.l10n.t('User')} <input id="userInput" type="text" list="userList" placeholder="${vscode.l10n.t('exact name')}" title="${vscode.l10n.t('Exact user name. The list suggests the users of the rows already loaded.')}" /></label>
-  <datalist id="userList"></datalist>
+  <label>${vscode.l10n.t('Cube')} <select id="cubeInput" title="${vscode.l10n.t('Exact cube name. TM1 offers no substring search on the transaction log, so a partial name finds nothing. The list suggests the cubes of the server.')}"><option value="">${vscode.l10n.t('(all)')}</option></select></label>
+  <span id="dimFilters"></span>
+  <label>${vscode.l10n.t('User')} <select id="userInput" title="${vscode.l10n.t('Exact user name. The list suggests the users of the server.')}"><option value="">${vscode.l10n.t('(all)')}</option></select></label>
   <label>${vscode.l10n.t('Element')} <input id="elemInput" type="text" placeholder="${vscode.l10n.t('exact name')}" title="${vscode.l10n.t('Exact element name, checked against every position of the cell coordinate. TM1 offers no substring search here.')}" /></label>
   <label><input id="ctlChk" type="checkbox" /> ${vscode.l10n.t('Control cubes')}</label>
   <label>${vscode.l10n.t('Rows')} <select id="topSel">
@@ -166,6 +179,7 @@ function body(): string {
 function bootstrap(): TxBootstrap {
   // Texts come from the host, so the window has no second source of language.
   const texts: TxBootstrap['texts'] = {
+    all: vscode.l10n.t('(all)'),
     empty: vscode.l10n.t('No entries in this window. A cube whose logging is switched off writes nothing to the transaction log — check LOGGING in }CubeProperties before reading this as "nothing changed".'),
     loading: vscode.l10n.t('Loading…'),
     undo: vscode.l10n.t('Undo selected'),
@@ -197,9 +211,13 @@ function toLocalField(iso: string): string {
 export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   return renderWebviewShell({
     cspSource: webview.cspSource,
-    css: CSS + COLUMN_RESIZE_CSS,
+    css: CSS + COLUMN_RESIZE_CSS + FILTER_COMBO_CSS,
     body: body(),
-    globals: { __tx: bootstrap() },
+    globals: {
+      __tx: bootstrap(),
+      // filterCombo.ts (cube and user pickers) reads these three.
+      __l10n: { selectPlaceholder: vscode.l10n.t('Select…'), filterElements: vscode.l10n.t('Filter by name…'), noMatches: vscode.l10n.t('No matches') },
+    },
     scriptUris: [String(webview.asWebviewUri(
       vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'transactionLog.js')))],
     // Column width via drag (webviews/columnResize.ts) — runs after the bundle.
@@ -214,7 +232,7 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): stri
  * on the same URL gets its own window (its undo writes as that profile).
  */
 export function showTransactionLogCommand(cfg: Tm1Config): void {
-  const label = formatServerLabel(cfg.serverUrl, getServerNameByUrl);
+  const label = formatServerLabel(cfg);
   const title = label
     ? `${label} : ${vscode.l10n.t('Transaction Log')}`
     : vscode.l10n.t('Transaction Log');
@@ -233,13 +251,16 @@ export function showTransactionLogCommand(cfg: Tm1Config): void {
           user: msg.user || undefined,
           element: msg.element || undefined,
           includeControl: !!msg.includeControl,
+          positions: msg.cube ? msg.positions : undefined,
           // Cap the same way as in the message log: the window value
           // determines `$top`, and an upper bound below the largest choice
           // would silently swallow the selection. Both come from TOP_OPTIONS.
           top: Math.min(Math.max(Math.trunc(Number(msg.top)) || 1000, 1), MAX_TOP),
         };
         try {
-          const res = await fetchTransactionLogEntries(cfg, q, 60000);
+          // No timeout: a wide window on a full log reads for minutes, and giving up
+          // does not stop TM1 — it only threw the answer away. The window counts the seconds.
+          const res = await fetchTransactionLogEntries(cfg, q, 0);
           void postTo<HostToWebview>(p.webview, {
             seq: msg.seq, entries: orderSameSecond(res.entries), total: res.total,
             // Back to the form: the window ACTUALLY used.
@@ -249,6 +270,23 @@ export function showTransactionLogCommand(cfg: Tm1Config): void {
         } catch (err) {
           void postTo<HostToWebview>(p.webview, { seq: msg.seq, error: vscode.l10n.t(formatTreeError(err)) });
         }
+        return;
+      }
+      if (msg.type === 'names') {
+        // Cached name lists; a user without rights on }Clients just gets none.
+        const [cubes, users] = await Promise.all([fetchNames('Cubes', cfg), fetchNames('Users', cfg)]);
+        void postTo<HostToWebview>(p.webview, { names: { cubes, users } });
+        return;
+      }
+      // Picker suggestions only: a failed read offers none instead of an error.
+      if (msg.type === 'cubeDims') {
+        const dims = await getCubeDimensionNames(cfg, msg.cube).catch((): string[] => []);
+        void postTo<HostToWebview>(p.webview, { cubeDims: { cube: msg.cube, dims } });
+        return;
+      }
+      if (msg.type === 'dimElements') {
+        const names = await listElementNames(cfg, msg.dim).catch((): string[] => []);
+        void postTo<HostToWebview>(p.webview, { dimElements: { dim: msg.dim, names } });
         return;
       }
       if (msg.type === 'openCell') {
@@ -294,8 +332,7 @@ async function openCell(cfg: Tm1Config, cube: string, tuple: string[]): Promise<
     await CubeViewerManager.open(cube, cfg);
     return;
   }
-  // Last argument: execute the expression, not merely offer it.
-  await CubeViewerManager.open(cube, cfg, undefined, undefined, mdx, true);
+  await CubeViewerManager.open(cube, cfg, undefined, undefined, mdx);
 }
 
 /** Hard window per MDX query: this many cells is the most a single call reads. */
@@ -330,6 +367,55 @@ export async function readCurrent(cfg: Tm1Config, cube: string, jobs: CellJob[])
     }
     for (const c of res.cells) { if (chunk[c.Ordinal]) { chunk[c.Ordinal].current = c.Value; } }
   }
+}
+
+export interface UndoWrite { cube: string; dims: string[]; tuple: string[]; value: number | string }
+
+const UNDO_CHUNK = 1000;
+
+/**
+ * Writes the undo values into the base. Every write is a distinct cell, so
+ * they go out per cube as arrays of up to UNDO_CHUNK — TM1 applies one
+ * all-or-nothing; a rejected array is retried cell by cell, which names every
+ * failing cell as before. A thrown array (timeout, network) is reported, not retried. Exported for the live bench and tests.
+ */
+export async function writeUndoValues(
+  cfg: Tm1Config, writes: UndoWrite[], onWritten: (n: number) => void = () => {},
+): Promise<{ ok: number; failed: string[] }> {
+  let ok = 0;
+  const failed: string[] = [];
+  const byCube = new Map<string, UndoWrite[]>();
+  for (const w of writes) {
+    const list = byCube.get(w.cube);
+    if (list) { list.push(w); } else { byCube.set(w.cube, [w]); }
+  }
+  const edit = (w: UndoWrite) => ({ Dimensions: w.dims, Coordinates: w.tuple, Value: w.value });
+  for (const [cube, list] of byCube) {
+    for (let i = 0; i < list.length; i += UNDO_CHUNK) {
+      const chunk = list.slice(i, i + UNDO_CHUNK);
+      // Arrays first, halved where TM1 rejects one; a thrown array may have been
+      // applied, so its cells are reported, not retried (`bisectWrite`).
+      const written = await bisectWrite(chunk, async slice => {
+        const res = await updateCells(cube, slice.map(edit), cfg, false);
+        return !!res && isOk(res);
+      });
+      const where = (w: UndoWrite) => `${cube} (${w.tuple.join(', ')})`;
+      for (const [k, w] of chunk.entries()) {
+        const state = written[k];
+        if (state === true) { ok++; continue; }
+        if (typeof state === 'string') { failed.push(`${where(w)}: ${state}`); continue; }
+        try {
+          const res = await updateCells(cube, [edit(w)], cfg, false);
+          if (res && isOk(res)) { ok++; }
+          else { failed.push(`${where(w)}: HTTP ${res?.statusCode} ${String(res?.body ?? '').slice(0, 200)}`); }
+        } catch (err) {
+          failed.push(`${where(w)}: ${formatTreeError(err)}`);
+        }
+      }
+      onWritten(chunk.length);
+    }
+  }
+  return { ok, failed };
 }
 
 /**
@@ -404,25 +490,16 @@ export async function undoEntries(cfg: Tm1Config, entries: UndoEntry[]): Promise
   if (!pick) { return false; }
   const todo = pick === onlyClean ? planned.filter(j => !j.plan!.conflict) : planned;
 
-  let ok = 0;
   let unchanged = 0;
-  const failed: string[] = [];
-  await vscode.window.withProgress(
+  const writes: UndoWrite[] = [];
+  for (const j of todo) {
+    const value = undoWireValue(j.plan!.target ?? null, j.current);
+    if (sameCellValue(j.current, value)) { unchanged++; continue; }
+    writes.push({ cube: j.cube, dims: j.dims, tuple: j.tuple, value });
+  }
+  const { ok, failed } = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Undoing changes…') },
-    async (progress) => {
-      for (const j of todo) {
-        const value = undoWireValue(j.plan!.target ?? null, j.current);
-        if (sameCellValue(j.current, value)) { unchanged++; continue; }
-        try {
-          const res = await updateCells(j.cube, [{ Dimensions: j.dims, Coordinates: j.tuple, Value: value }], cfg, false);
-          if (res && isOk(res)) { ok++; }
-          else { failed.push(`${j.cube} (${j.tuple.join(', ')}): HTTP ${res?.statusCode} ${String(res?.body ?? '').slice(0, 200)}`); }
-        } catch (err) {
-          failed.push(`${j.cube} (${j.tuple.join(', ')}): ${formatTreeError(err)}`);
-        }
-        progress.report({ increment: 100 / todo.length });
-      }
-    },
+    (progress) => writeUndoValues(cfg, writes, (n) => progress.report({ increment: 100 * n / todo.length })),
   );
 
   const summary = vscode.l10n.t('{0} cell(s) restored, {1} already at the old value, {2} failed.', ok, unchanged, failed.length);

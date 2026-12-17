@@ -187,5 +187,5 @@ export const OBJ_ATTR_BUILTINS: Builtin[] = [
   noopVoid('SubsetAttrInsert', 3),
   noopVoid('SubsetAttrDelete', 1),
   noopVoid('HierarchySubsetAttrInsert', 5),
-  noopVoid('HierarchySubsetAttrDelete', 4),
+  noopVoid('HierarchySubsetAttrDelete', 3),
 ];

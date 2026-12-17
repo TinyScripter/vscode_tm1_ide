@@ -2,7 +2,7 @@
 // Manager + opener for ProcessSecurityMatrix webview (all processes × selected groups).
 
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { getHtml } from './processSecurityMatrixWebview';
 import { listGroups } from '../../security/api/groupsApi';
 import { fetchAllProcessPerms, updateProcessPerms } from '../../security/api/processSecurityApi';
@@ -48,7 +48,7 @@ export async function openProcessSecurityMatrix(serverId: string): Promise<void>
 
   host.open({
     key: serverId,
-    title: `Process Security: ${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl}`,
+    title: vscode.l10n.t('Process Security: {0}', getServerNameByConfig(cfg) ?? cfg.serverUrl),
     html: getHtml,
     onMessage: async (msg, panel) => {
       if (msg.type === 'ready') {

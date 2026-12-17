@@ -16,14 +16,14 @@ describe('tableToTsv', () => {
 
     // First line: blank corner + column headers
     const header = lines[0].split('\t');
-    expect(header[0]).toBe('Fakultaet');   // row hierarchy in corner
-    expect(header[1]).toBe('Plan_SWS');
-    expect(header[2]).toBe('Ist_SWS');
+    expect(header[0]).toBe('Region');   // row hierarchy in corner
+    expect(header[1]).toBe('Planned');
+    expect(header[2]).toBe('Actual');
     expect(header).toHaveLength(15);       // 1 corner + 14 cols
 
-    // Second line: first row with Alle_Fakultaeten + 14 values
+    // Second line: first row with All_Regions + 14 values
     const row0 = lines[1].split('\t');
-    expect(row0[0]).toBe('Alle_Fakultaeten');
+    expect(row0[0]).toBe('All_Regions');
     expect(row0[1]).toBe('252,00');        // formatted value
     expect(row0[2]).toBe('250,00');
     expect(row0).toHaveLength(15);
@@ -37,12 +37,12 @@ describe('tableToTsv', () => {
     const tsv = tableToTsv(table);
     const lines = tsv.split('\n');
     const header = lines[0].split('\t');
-    expect(header[0]).toBe('Fakultaet');
+    expect(header[0]).toBe('Region');
     expect(header[1]).toBe('Version');
-    expect(header[2]).toBe('Plan_SWS');
+    expect(header[2]).toBe('Planned');
 
     const row0 = lines[1].split('\t');
-    expect(row0[0]).toBe('Alle_Fakultaeten');
+    expect(row0[0]).toBe('All_Regions');
     expect(row0[1]).toBe('Plan');
     expect(row0[2]).toBe('252,00');
   });
@@ -56,7 +56,7 @@ describe('tableToTsv', () => {
     // No row hierarchies → corner cell is empty but we still need a blank
     // column so Excel parses the first data cell correctly. Actually with zero
     // row hierarchies the header starts directly with the first col header.
-    expect(header[0]).toBe('Plan_SWS');
+    expect(header[0]).toBe('Planned');
     expect(header).toHaveLength(14);
 
     const row = lines[1].split('\t');

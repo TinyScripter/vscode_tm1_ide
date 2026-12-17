@@ -10,6 +10,7 @@ import { executeMdx, type ApiFetcher } from '../mdx/executeMdx';
 import { parseChoreRunLogCounted, parseChoreRuns, type ChoreLogEntry, type ChoreRun, type RunStats } from './runStats';
 import { isOk } from './httpError';
 import { logRestBestEffort } from './bestEffort';
+import { recentRowsOverDelta } from './logsApi';
 
 const MEASURES = '{[}StatsByProcess].[Last Start Time],[}StatsByProcess].[Last End Time]}';
 
@@ -88,6 +89,8 @@ export async function fetchProcessRunLog(cfg: Tm1Config, top = PROCESS_RUN_LOG_T
  */
 const CHORE_LOG_TOP = 5000;
 
+type ChoreLogRow = { TimeStamp?: string; Message?: string };
+
 export interface ChoreRunStats {
   /** Chore name → last-run facts. */
   stats: Map<string, RunStats>;
@@ -129,19 +132,17 @@ export async function fetchChoreRunStats(cfg: Tm1Config, top = CHORE_LOG_TOP): P
   // from "nothing found" was lost in the process.
   if (cfg.version === 'v12') { return { stats: new Map(), reason: 'unsupported' }; }
   try {
-    const res = await apiRequest(
-      'GET',
+    // Over a held delta link (`logsApi.ts`): re-opening the overview read the
+    // whole log sorted (1.4 s), the link answers in 5 ms. Live on 11.8,
+    // 2026-12-07: a chore run added exactly its two rows, a plain process run none.
+    const raw = await recentRowsOverDelta<ChoreLogRow>(
       "MessageLogEntries?$filter=Logger eq 'TM1.Chore'"
         + `&$orderby=TimeStamp desc&$top=${top}&$select=TimeStamp,Message`,
-      undefined,
-      30000,
-      cfg,
+      top, 30000, cfg,
     );
-    if (!isOk(res)) {
+    if (!raw) {
       return { stats: new Map(), reason: 'failed' };
     }
-    const parsed = parseBodySafe<{ value?: Array<{ TimeStamp?: string; Message?: string }> }>(res, {});
-    const raw = parsed.value ?? [];
     const entries: ChoreLogEntry[] = raw.map(e => ({
       timestamp: e.TimeStamp ?? '',
       message: e.Message ?? '',

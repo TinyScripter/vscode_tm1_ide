@@ -9,10 +9,11 @@
  * to avoid the legacy `tm1Client` ↔ `*Api` cycle.
  */
 
-import * as vscode from 'vscode';
 import type { Tm1Config, Tm1Response } from './transport/types';
 import { request, requestBinary } from './transport/http';
 import { buildBaseUrl } from './transport/urlBuilder';
+import { NO_SERVER_MESSAGE } from '../utils/errMsg';
+import { readNumberSetting } from '../utils/numberSetting';
 
 let _configOverride: Tm1Config | null = null;
 
@@ -46,7 +47,7 @@ export function getConfig(): Tm1Config {
 // work runs unbounded by design; a dead connection is handled by user cancel/reload.
 // Users can still set tm1.timeoutMs > 0 to opt into a cap.
 function getTimeoutMs(): number {
-  return vscode.workspace.getConfiguration('tm1').get<number>('timeoutMs') ?? 0;
+  return readNumberSetting('tm1.timeoutMs');
 }
 
 /**
@@ -68,6 +69,9 @@ export function apiRequest(
   agent?: import('http').Agent | import('https').Agent,
 ): Promise<Tm1Response<string>> {
   const cfg = config;
+  // The placeholder must never reach the network: a TM1 that happens to run on
+  // localhost:8010 would be asked without credentials (E2E w-cfg-F6).
+  if (cfg === NO_SERVER) { return Promise.reject(new Error(NO_SERVER_MESSAGE)); }
   const timeout = timeoutMs ?? getTimeoutMs();
   const base = buildBaseUrl(cfg);
   const url = apiPath.startsWith('http') ? apiPath : `${base}/${apiPath}`;
@@ -86,6 +90,7 @@ export function apiRequestBinary(
   extraHeaders?: Record<string, string>,
 ): Promise<{ statusCode: number; body: Buffer }> {
   const cfg = config;
+  if (cfg === NO_SERVER) { return Promise.reject(new Error(NO_SERVER_MESSAGE)); }
   const timeout = getTimeoutMs();
   const base = buildBaseUrl(cfg);
   const url = apiPath.startsWith('http') ? apiPath : `${base}/${apiPath}`;

@@ -7,6 +7,7 @@ import { saveDraft } from './draftStore';
 import { errMsg } from '../../utils/errMsg';
 import { isV12Active } from '../../utils/v12Mode';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
+import { onNamesChanged } from '../../providers/fetchNames';
 import { postTo } from '../../webviews/typedPost';
 import type { HostToWebview } from '../../webviewClient/processEditorMonaco/protocol';
 
@@ -113,6 +114,17 @@ export function disposePanelsForServer(serverUrl: string): void {
 }
 
 registerServerDisposer('processEditor', (url) => disposePanelsForServer(url));
+
+// The server lint checks names against these lists, but only runs on a
+// keystroke: a cube created while its warning shows kept the warning until
+// the editor was reopened.
+const LINTED_LISTS = new Set(['Cubes', 'Dimensions', 'Processes']);
+onNamesChanged((endpoint, serverUrl) => {
+  if (!LINTED_LISTS.has(endpoint)) { return; }
+  for (const s of _sessions.values()) {
+    if (!serverUrl || s.config.serverUrl === serverUrl) { postBestEffort(s.panel, { type: 'relint' }); }
+  }
+});
 
 /**
  * Close the open process-editor panel for a single process (e.g. after the

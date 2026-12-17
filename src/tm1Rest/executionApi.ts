@@ -1,10 +1,10 @@
 import { postExecution, type ExecutionTag } from './executionTag';
 import { apiRequest } from './client';
-import { parseBody, odataErrorMessage } from './parseRest';
+import { parseBody, parseBodySafe, odataErrorMessage } from './parseRest';
 import type { ODataError } from './odataTypes';
 import type { Tm1Config } from './transport/types';
 import { withSandbox, getActiveSandboxName } from './sandboxTracker';
-import { encodeODataKey } from '../utils/odataKey';
+import { encodeODataKey, escapeODataKey } from '../utils/odataKey';
 import { Tm1HttpError } from './httpError';
 import { logRestBestEffort } from './bestEffort';
 import { escapeRegex } from '../utils/escapeRegexPure';
@@ -119,9 +119,17 @@ export async function fetchErrorLog(cfg: Tm1Config, filename: string): Promise<s
  */
 export async function findLatestErrorLogFile(cfg: Tm1Config, processName: string): Promise<string | undefined> {
   try {
-    const res = await apiRequest('GET', 'ErrorLogFiles', undefined, 0, cfg, withSandbox(cfg));
+    // Server-side narrowing to this process (the full list was 3.2 MB / 35k
+    // names on a v12 test server; `endswith` measured 2026-12-06 on 11.8 and
+    // 12.5). The regex below still decides.
+    const lit = escapeODataKey(processName);
+    const filter = `endswith(Filename,'_${lit}.log') or endswith(Filename,'_${lit}.jsonl')`;
+    const res = await apiRequest(
+      'GET', `ErrorLogFiles?$select=Filename&$filter=${encodeURIComponent(filter)}`,
+      undefined, 0, cfg, withSandbox(cfg),
+    );
     if (res.statusCode !== 200) { return undefined; }
-    const json = JSON.parse(res.body) as { value?: Array<{ Filename?: string }> };
+    const json = parseBodySafe<{ value?: Array<{ Filename?: string }> }>(res, {});
     // Anchor the whole name — a bare `_<processName>.log` suffix is ambiguous
     // (process "Import" would also match "…_Reporting_Import.log"). Require the
     // exact `TM1ProcessError_<ts>_<pid>_<processName>.log` shape: two digit runs

@@ -144,6 +144,50 @@ function _isDataCell(td: HTMLTableCellElement | null | undefined): td is HTMLTab
     && !td.classList.contains('row-label');
 }
 
+/**
+ * Arrow-key move of the single-cell selection (E2E w-kbd-F2, 2026-12-12: the
+ * grid was mouse-only). Walks the rendered DOM neighbours, so suppressed rows
+ * and hidden columns are skipped the way the grid shows them. At the edge of
+ * the virtualised body slice the next row is a spacer: scroll one row, let the
+ * virtualiser render, then try once more.
+ */
+export function moveSelection(dr: number, dc: number, retried = false): void {
+  const grid = getRefs().gridContainer;
+  const a = state.selectionAnchor;
+  const from = a ? grid.querySelector<HTMLTableCellElement>(`td[data-ri="${a.ri}"][data-ci="${a.ci}"]`) : null;
+  let target: HTMLTableCellElement | null | undefined;
+  if (!from) {
+    // Nothing selected (or scrolled out of the slice): start at the first visible data cell.
+    target = Array.from(grid.querySelectorAll<HTMLTableCellElement>('td[data-ri][data-ci]')).find(_isDataCell);
+  } else if (dc !== 0) {
+    let td: Element | null = from;
+    do { td = dc > 0 ? td.nextElementSibling : td.previousElementSibling; } while (td && !_isDataCell(td as HTMLTableCellElement));
+    target = td as HTMLTableCellElement | null;
+  } else {
+    const tr = dr > 0 ? from.parentElement?.nextElementSibling : from.parentElement?.previousElementSibling;
+    target = tr?.querySelector<HTMLTableCellElement>(`td[data-ci="${from.dataset.ci}"]`);
+    if (!_isDataCell(target) && tr && !retried) {
+      grid.scrollTop += dr * from.offsetHeight;
+      requestAnimationFrame(() => requestAnimationFrame(() => moveSelection(dr, dc, true)));
+      return;
+    }
+  }
+  if (!_isDataCell(target)) return;
+  const ri = Number(target.dataset.ri), ci = Number(target.dataset.ci);
+  state.selectionAnchor = { ri, ci };
+  _setRectangle(ri, ci, ri, ci);
+  paintSelection();
+  // shortcut: 'nearest' can leave the cell under the sticky header or row labels; fix if users report it.
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** The data cell at the selection anchor, if it is rendered. */
+export function anchorCell(): HTMLTableCellElement | null {
+  const a = state.selectionAnchor;
+  if (!a) return null;
+  return getRefs().gridContainer.querySelector<HTMLTableCellElement>(`td[data-ri="${a.ri}"][data-ci="${a.ci}"]`);
+}
+
 export function wireSelection(): void {
   const refs = getRefs();
 

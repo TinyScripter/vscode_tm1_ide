@@ -53,5 +53,19 @@ export function buildMdxRunnerL10n(): L10nMap {
     unknownElement: vscode.l10n.t("Element '{0}' does not exist in dimension '{1}'."),
     unknownDimension: vscode.l10n.t("Dimension '{0}' does not exist."),
     dimNotInCube: vscode.l10n.t("Dimension '{0}' is not part of the current cube."),
+    // Starter snippets (mdx/starterSnippets.ts), keyed `snip:<English text>`; the client
+    // falls back to the English text, a test keeps the list complete.
+    'snip:Basic — Cols + Rows': vscode.l10n.t('Basic — Cols + Rows'),
+    'snip:Children of element': vscode.l10n.t('Children of element'),
+    'snip:DESCENDANTS (Leaves)': vscode.l10n.t('DESCENDANTS (Leaves)'),
+    'snip:FILTER by attribute': vscode.l10n.t('FILTER by attribute'),
+    'snip:Simple crosstab: two dimensions on axes': vscode.l10n.t('Simple crosstab: two dimensions on axes'),
+    'snip:Hide rows with zero values, fix the slicer on one element': vscode.l10n.t('Hide rows with zero values, fix the slicer on one element'),
+    'snip:TOPCOUNT: largest 10 elements by a measure': vscode.l10n.t('TOPCOUNT: largest 10 elements by a measure'),
+    'snip:Combine two dimensions on one axis': vscode.l10n.t('Combine two dimensions on one axis'),
+    'snip:All elements of a dimension (TM1 idiom)': vscode.l10n.t('All elements of a dimension (TM1 idiom)'),
+    'snip:Only direct children of a consolidation element': vscode.l10n.t('Only direct children of a consolidation element'),
+    'snip:All leaf elements under a node (LEAVES flag)': vscode.l10n.t('All leaf elements under a node (LEAVES flag)'),
+    'snip:TM1FILTERBYPATTERN for elements with a pattern in the name': vscode.l10n.t('TM1FILTERBYPATTERN for elements with a pattern in the name'),
   };
 }

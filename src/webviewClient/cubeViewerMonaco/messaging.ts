@@ -6,7 +6,7 @@
 
 import { state } from './state';
 import type { HostToWebview, TitleSubset } from './protocol';
-import { getRefs, showLoading, showError, showToast, refreshTdClassByValue, setToggleOn, isToggleOn } from './dom';
+import { getRefs, showLoading, showError, setToggleOn, isToggleOn } from './dom';
 import { vscode } from './vscodeApi';
 import { undoStack } from './pureBridge';
 import { rebuildZones, fillSelect, currentDimSubsetsAll, clearElementFetchPending, swapAxes, rekeyHierarchy } from './axis';
@@ -16,22 +16,23 @@ import { sanitizeDisplayFormats, hasDisplayFormats } from '../../cubeViewer/disp
 import { unwrapDisplayFormats } from '../../cubeViewer/mdxFormatEmbedPure';
 import { onElementFormats, onElementFormatsWritten } from './formatDialog';
 import {
-  cancelEdit, applyPicklistValues, applyCellPicklistDef, cancelPendingPicklistEditor,
+  applyPicklistValues, applyCellPicklistDef, cancelPendingPicklistEditor, closeEditorForRerender, reopenAfterRerender, selectionSurvives,
+  onUndoCancelled,
+  onUndoWritten,
+  dropPendingUndo,
 } from './editor';
-import { lastBulkKind } from './bulkWrite';
 import { resolvePastePicklistResponse } from './paste';
 import { populateViewSelect, resetViewsLoaded, showOpenedView, ensureViewsFetched } from './viewPicker';
 import { handleViewSaveResult, refreshViewSaveVisibility } from './viewSave';
-import { getL10n, fmt } from '../_shared/l10n';
+import { getL10n } from '../_shared/l10n';
 
 const L = getL10n();
-import { buildCsv } from './csv';
+import { exportCsv, startExportLoad, onPageMergedForExport, cancelExportLoad } from './exportFlow';
 import { clearSelection } from './selection';
 import { applyPendingDrillAction, refreshAliasSubmenu } from './contextMenu';
 import { mergeRowPage, nextLoadedRowMax, CELL_PAGE_ROWS_CLIENT } from './pageMerge';
 import { clearCellPicklistCache } from './cellPicklistCache';
 import { mergeParentDelta } from './parentMergePure';
-import { openMdxModal } from './mdxView';
 import { buildCurrentMdx, effectiveInlineMdx, setInlineMdx } from './mdxBuild';
 import { axisBaseNamesFromMatrix } from './gridPure';
 import { rewriteMdxSlicer } from './mdxSlicerPure';
@@ -43,9 +44,9 @@ import { setCancelPendingPicklistFn } from './pendingEditGuard';
 import { hasAxisElementFilter } from './mdxAxisFilterPure';
 import { setNonEmptyAxis } from '../../mdx/nonEmptyAxisPure';
 import { nextReqId, isCurrentResponse } from './reqGuard';
-import { initialMdxAction } from './initialMdxPure';
 import { detectNonEmptyAxes } from '../../mdx/nonEmptyAxisPure';
 import { nameMap, stripPrototypesDeep } from '../../utils/nameMapPure';
+import { _onCellEditResult, _onSpreadResult, _onSpreadBulkResult, _onCellEditBulkResult, _cancelEditorBeforeRerender, rerenderKeepingEditor } from './writeResults';
 
 /** The `initData` message as the protocol defines it — the hand copy that sat
  *  here typed `existingViewName` without `null` (review 2026-10-03, D1). */
@@ -187,12 +188,12 @@ function _onInitData(msg: InitData): void {
     showOpenedView(state.existingViewName, state.existingViewIsPrivate, state.isMdxView);
   }
 
-  // A supplied MDX can mean two things - see `initialMdxPure.ts`.
-  const mdxAction = initialMdxAction(msg);
+  // A supplied MDX is the state a restored window last showed (workbench, transaction log, format elements): run it.
+  const hasInitialMdx = (msg.initialMdx ?? '').trim() !== '';
   if (msg.autoLoad && unwrapped) {
     showLoading(true);
     vscode.postMessage({ type: 'runInlineMdx', mdx: state.originalMdx!, reqId: nextReqId(state) });
-  } else if (mdxAction === 'run') {
+  } else if (hasInitialMdx) {
     // A restored query loads the grid below; the view's own load would be a
     // second query racing it (review 2026-11-02, C8).
     showLoading(true);
@@ -217,7 +218,7 @@ function _onInitData(msg: InitData): void {
     ensureViewsFetched();
   }
 
-  if (mdxAction !== 'none') {
+  if (hasInitialMdx) {
     const restored = unwrapDisplayFormats(msg.initialMdx!);
     const mdx = restored.mdx;
     if (hasDisplayFormats(restored.formats)) {
@@ -225,199 +226,19 @@ function _onInitData(msg: InitData): void {
       syncResetButton();
     }
     setInlineMdx(mdx);
-    if (mdxAction === 'run') {
-      // Restored state: execute it, do not offer it for editing. Same flow as the
-      // "Execute" button in the MDX window (`mdxView.ts`), so that the suppression
-      // toggles match what actually runs.
-      const ne = detectNonEmptyAxes(mdx);
-      const refs = getRefs();
-      setToggleOn(refs.chkSuppRows, ne.rows);
-      setToggleOn(refs.chkSuppCols, ne.cols);
-      // What runs is a query, so later refreshes rewrite it (review 2026-11-02, C1).
-      state.isMdxView = true;
-      vscode.postMessage({ type: 'runInlineMdx', mdx, reqId: nextReqId(state) });
-    } else {
-      // Template (`newMdxViewCommand`): put it into the window so it gets edited.
-      // Deferred so that the DOM and `wireMdxButton` are fully wired.
-      setTimeout(() => openMdxModal(mdx), 0);
-    }
+    // Execute it, do not offer it for editing. Same flow as the "Execute" button
+    // in the MDX window (`mdxView.ts`), so that the suppression toggles match
+    // what actually runs.
+    const ne = detectNonEmptyAxes(mdx);
+    const refs = getRefs();
+    setToggleOn(refs.chkSuppRows, ne.rows);
+    setToggleOn(refs.chkSuppCols, ne.cols);
+    // What runs is a query, so later refreshes rewrite it (review 2026-11-02, C1).
+    state.isMdxView = true;
+    vscode.postMessage({ type: 'runInlineMdx', mdx, reqId: nextReqId(state) });
   }
 }
 
-function _onCellEditResult(msg: Extract<HostToWebview, { type: 'cellEditResult' }>): void {
-  const td = document.querySelector<HTMLTableCellElement>(
-    `td[data-ri="${msg.ri}"][data-ci="${msg.ci}"]`,
-  );
-  if (!td) return;
-  // Stale-grid guard: no pending metadata ⇒ render happened between dispatch + reply.
-  if (td.dataset.pendingOld === undefined) return;
-  const oldText = td.dataset.pendingOld!;
-  const newText = td.dataset.pendingNew!;
-  let coords: string[] = [];
-  if (td.dataset.pendingCoords) {
-    try { coords = JSON.parse(td.dataset.pendingCoords); }
-    catch { coords = []; } // corrupt DOM data — degrade instead of crashing the webview
-  }
-  delete td.dataset.pendingOld;
-  delete td.dataset.pendingNew;
-  delete td.dataset.pendingCoords;
-  td.className = td.className.replace(/\bcell-pending\b/g, '').trim();
-
-  if (msg.ok) {
-    // A write that TM1 accepted on a consolidation was a server-side spread
-    // (e.g. "P6", which the client parser does not route). It cannot be undone
-    // by writing the old value back (CubeCellWriteStatusElementIsConsolidated),
-    // and older entries no longer match the leaves - drop the whole stack.
-    if (state.lastMatrix?.cellFlags?.[`${msg.ri},${msg.ci}`]?.c === 1) {
-      undoStack.clear();
-      refreshTdClassByValue(td, newText);
-      return;
-    }
-    undoStack.push({
-      coordinates: coords, oldValue: oldText || '', newValue: newText || '',
-      ri: msg.ri, ci: msg.ci,
-    });
-    refreshTdClassByValue(td, newText);
-    return;
-  }
-
-  // Rollback
-  td.textContent = oldText || '';
-  refreshTdClassByValue(td, oldText || '');
-  const errKind = msg.error?.kind;
-  if (errKind === 'security') {
-    td.classList.add('cell-security');
-    showToast(fmt(L, 'cellWriteProtected', msg.error?.message ?? L.noPermission), 'error');
-  } else if (errKind === 'auth') {
-    showToast(L.sessionExpired, 'error');
-  } else {
-    td.classList.add('cell-error');
-    td.title = msg.error?.message ?? L.error;
-    setTimeout(() => { td.classList.remove('cell-error'); td.title = ''; }, 2000);
-    showToast(fmt(L, 'errorPrefix', msg.error?.message ?? L.unknown), 'error');
-  }
-}
-
-const SPREAD_KIND_LABELS: Record<string, string> = {
-  'spread-failed': L.spreadFailed,
-  'validation':    L.invalid,
-  'security':      L.noWriteRight,
-  'auth':          L.sessionExpired,
-  'not-found':     L.endpointUnavailable,
-  'server':        L.serverError,
-  'network':       L.networkError,
-};
-
-function _onSpreadResult(msg: Extract<HostToWebview, { type: 'spreadResult' }>): void {
-  if (msg.ok) {
-    showToast(L.spreadOk, 'success');
-    return;
-  }
-  const kind = msg.error?.kind ?? '';
-  const label = SPREAD_KIND_LABELS[kind] ?? L.error;
-  const text = msg.error?.message ?? L.unknownError;
-  showToast(`${label}: ${text}`, 'error');
-}
-
-function _onSpreadBulkResult(msg: Extract<HostToWebview, { type: 'spreadBulkResult' }>): void {
-  if (msg.ok) {
-    showToast(fmt(L, 'spreadOkCount', msg.okCount), 'success');
-    return;
-  }
-  const e = msg.firstError;
-  const label = SPREAD_KIND_LABELS[e?.error?.kind ?? ''] ?? L.error;
-  const text = e?.error?.message ?? L.unknownError;
-  showToast(
-    fmt(L, 'spreadBulkError', label, msg.okCount + 1, msg.totalCount, text)
-    + (msg.okCount > 0 ? fmt(L, 'alreadyApplied', msg.okCount) : ''),
-    'error',
-  );
-}
-
-/**
- * Cleans up every cell marked pending by `paste.ts`: delete the pending data
- * attributes, strip `cell-pending` - the same class-strip technique as
- * `_onCellEditResult`, so that both agree. Only write the old text back if
- * `restoreText` is set.
- *
- * Two SEPARATE operations under one flag, deliberately no longer one (Task 8
- * review, fix wave 2026-08-12, defect 4): clearing the markers must run on EVERY
- * balance arrival - success and failure alike - otherwise
- * `data-paste-pending`/`cell-pending` stay stuck on the cells of a successful
- * paste whose refresh fails afterwards (network, deleted view, ...). The
- * selector is global (`[data-paste-pending]`), so a LATER, failed paste sweeps up
- * these corpses and, via rollback, writes the OLD values of the FIRST paste over
- * the server values that have meanwhile become real. Writing the text back, on
- * the other hand, belongs exclusively to the failure case - on success the
- * optimistically set values stay in place until the refresh either overwrites
- * them with the real view (which re-renders the whole table, so the markers are
- * gone anyway) or does not - in which case the grid at least shows what the
- * server has.
- *
- * Deliberately selects `[data-paste-pending]` instead of the class
- * `cell-pending`: single-cell edits (`commitEdit`, editor.ts, including its undo
- * path) use the same class AND the same `pendingOld` key for their own,
- * concurrently running cell. A sweep over `cell-pending` would therefore also
- * collect a foreign, still-open single-edit reply - its `pendingOld` disappears,
- * `_onCellEditResult` finds nothing on arrival (stale-grid guard) and the edit
- * fizzles silently: no undo entry on success, no error toast on failure. The
- * dedicated marker keeps both feature paths apart.
- */
-/**
- * Before EVERY re-render that could replace an open `<td>` together with its
- * `<input>`, close the cell editor (without writing) - otherwise `activeEditor`
- * stays non-null, because Chromium fires NO `blur` for a focused element that is
- * removed from the DOM, and `startEdit`'s `if (activeEditor) return` jams cell
- * editing for the rest of the session (defect 2, review fix wave 2026-08-12).
- * Five call sites need exactly the same behavior at the same position (after
- * every staleness check, before redrawing) - bundled here so they do not drift
- * apart: the original `cellData` path (defect 3, first wave) as well as
- * `cellPage` (scroll-triggered loading - no user blur, because no focused
- * element is being left), `dimAliasValues` and `setDimAlias` (triggered by the
- * host, not by the click that would have focused the selection) and
- * `axisChildren` (the resumed collapse click whose resume callback redraws - no
- * blur, because the collapse triangle is not the focused element).
- */
-function _cancelEditorBeforeRerender(): void {
-  cancelEdit();
-}
-
-function _clearPendingPasteMarkers(restoreText: boolean): void {
-  document.querySelectorAll<HTMLTableCellElement>('td[data-paste-pending]').forEach((td) => {
-    if (restoreText && td.dataset.pendingOld !== undefined) { td.textContent = td.dataset.pendingOld; }
-    delete td.dataset.pastePending;
-    delete td.dataset.pendingOld;
-    delete td.dataset.pendingNew;
-    delete td.dataset.pendingCoords;
-    td.className = td.className.replace(/\bcell-pending\b/g, '').trim();
-    // Success: the new value stays (see above), but the cell class (e.g.
-    // `cell-zero`) was never updated during the optimistic write - without this
-    // call a cell pasted to e.g. `0` keeps showing its old numeric coloring until
-    // the next refresh (defect 4, review fix wave 2026-08-12).
-    if (!restoreText) { refreshTdClassByValue(td, td.textContent ?? ''); }
-  });
-}
-
-function _onCellEditBulkResult(msg: Extract<HostToWebview, { type: 'cellEditBulkResult' }>): void {
-  if (msg.ok) {
-    // The host only tallies writes and does not know the reason - the sender
-    // (`bulkWrite.ts`) remembers it, so that "cleared" is not reported as
-    // "written".
-    showToast(fmt(L, lastBulkKind() === 'clear' ? 'clearOk' : 'pasteOk', msg.okCount), 'success');
-    // Success: markers gone, text stays (the new value is the right one).
-    _clearPendingPasteMarkers(false);
-    return;
-  }
-  // Failure: markers gone AND old text restored.
-  _clearPendingPasteMarkers(true);
-  const e = msg.firstError;
-  const label = SPREAD_KIND_LABELS[e?.error?.kind ?? ''] ?? L.error;
-  showToast(
-    fmt(L, 'spreadBulkError', label, msg.okCount + 1, msg.totalCount, e?.error?.message ?? L.unknownError)
-    + (msg.okCount > 0 ? fmt(L, 'alreadyApplied', msg.okCount) : ''),
-    'error',
-  );
-}
 
 export function wireMessageHandler(): void {
   setRefreshFn(doRefresh); // let axis.ts trigger refreshes without a circular import
@@ -540,19 +361,20 @@ export function wireMessageHandler(): void {
         // (`_refreshAfterSpread`) - which would otherwise have deleted the undo entry
         // that this very edit has just pushed. A view switch or a genuine user refresh
         // does not set it and deletes as before (defect 2, fix wave 2026-08-12).
-        if (!msg.keepUndo) { undoStack.clear(); }
+        if (!msg.keepUndo) { undoStack.clear(); dropPendingUndo(); }
         // An open cell editor describes coordinates (ri/ci) against the OLD matrix -
         // `renderGrid` below replaces its `<td>` right from under it. Without this
         // closing, a later `blur` commits against coordinates that no longer exist in
         // the new matrix (defect 3, fix wave 2026-08-12). `cancelEdit` writes nothing -
         // it only clears the editor away.
-        _cancelEditorBeforeRerender();
+        const keepSelection = !!msg.keepUndo && selectionSurvives(msg.matrix);
+        const kept = closeEditorForRerender();
         // Individually fetched cell definitions are only valid for the data state at
         // which they were fetched - the host discards its own cell cache at the same
         // moment (`invalidatePicklistResolutions`). Two caches with different
         // lifetimes would be two truths.
         clearCellPicklistCache();
-        clearSelection();
+        if (!keepSelection) { clearSelection(); }
         showLoading(false);
         // Warm up the view list as soon as data is there (click test flameY3T1,
         // 2026-08-12: "the marking only appears on the second opening").
@@ -588,6 +410,7 @@ export function wireMessageHandler(): void {
         state.paged = !!matrix.paged;
         state._loadedRowMax = matrix.loadedRows ?? 0;
         state._cellPagePending = false;
+        cancelExportLoad();
         // P1-3 race protocol: this is the new "current" cellset generation —
         // any in-flight or late-arriving cellPage for a different cellset
         // (see 'cellPage' below) is now stale and must be discarded.
@@ -604,6 +427,7 @@ export function wireMessageHandler(): void {
         // (`axis.ts#moveDimToZone`).
         state.axisBaseNames = axisBaseNamesFromMatrix(matrix);
         renderGrid(matrix);
+        reopenAfterRerender(kept);
         // If a drill action was queued because we just promoted a server-side
         // filter to localFocus, apply it now using the fresh parents/children map.
         applyPendingDrillAction();
@@ -616,6 +440,7 @@ export function wireMessageHandler(): void {
         // would corrupt the (now different) matrix — discard it instead.
         if (msg.cellsetId !== state.cellsetId) {
           state._cellPagePending = false;
+          cancelExportLoad();
           break;
         }
         // Scroll-driven loading - no user blur clears an open editor away, because
@@ -624,7 +449,7 @@ export function wireMessageHandler(): void {
         // without this closing `activeEditor` would stay non-null as soon as
         // `renderGrid` below replaces the `<td>`, and jam `startEdit` for the rest of
         // the session.
-        _cancelEditorBeforeRerender();
+        const keptOnPage = closeEditorForRerender();
         // Merge scroll-loaded page (absolute row,col keys) into the in-memory matrix.
         Object.assign(state.lastMatrix.values, msg.values);
         if (msg.rawValues) {
@@ -656,14 +481,18 @@ export function wireMessageHandler(): void {
         );
         // Advance by the rows actually delivered (one rowElements entry per row);
         // the last short page then lands exactly on totalRows.
+        const loadedBefore = state._loadedRowMax;
         state._loadedRowMax = nextLoadedRowMax(
           state._loadedRowMax, msg.startRow, msg.rowElements, CELL_PAGE_ROWS_CLIENT,
         );
         state._cellPagePending = false;
         // Re-render at current scroll position so new values appear.
         renderGrid(state.lastMatrix);
+        reopenAfterRerender(keptOnPage);
+        onPageMergedForExport(loadedBefore);
         break;
       }
+      case 'exportLoadAll': { startExportLoad(); break; }
       case 'axisChildren': {
         // The suspended collapse click is resumed here. Everything that does not
         // belong to the LATEST click is discarded: a second click (even on the same
@@ -695,6 +524,7 @@ export function wireMessageHandler(): void {
         showLoading(false);
         showError(msg.message);
         state._cellPagePending = false;
+        cancelExportLoad();
         // Errors carry no dim name, so a failed element fetch can only be
         // released wholesale — otherwise that dropdown would never retry (M12).
         clearElementFetchPending();
@@ -748,8 +578,7 @@ export function wireMessageHandler(): void {
         // Triggered by the host (the alias fetch runs during view load, not on a
         // click) - so an open editor would never receive the focus-leaving click that
         // would otherwise trigger a blur (defect 2, review fix wave 2026-08-12).
-        _cancelEditorBeforeRerender();
-        if (state.lastMatrix) { renderGrid(state.lastMatrix); }
+        rerenderKeepingEditor();
         break;
       case 'setDimAlias':
         // Pushed from the dimension browser's "Apply" — mirror its alias choice.
@@ -764,19 +593,26 @@ export function wireMessageHandler(): void {
         }
         // Likewise host-pushed (dimension browser "Apply"), not click-focused
         // (defect 2, review fix wave 2026-08-12).
-        _cancelEditorBeforeRerender();
-        if (state.lastMatrix) { renderGrid(state.lastMatrix); }
+        rerenderKeepingEditor();
         break;
       case 'viewSaveResult': {
         const refetch = handleViewSaveResult(msg);
         if (refetch) vscode.postMessage({ type: 'fetchViews' });
         break;
       }
+      case 'titlesReplaced':
+        state.titleAssignments = { ...msg.titles };
+        break;
+      case 'undoCancelled':
+        onUndoCancelled(msg.ri, msg.ci);
+        doRefresh(undefined, true);
+        break;
       // A write can change totals and rule cells it does not repaint itself.
       // The refresh is sent from here, with the CURRENT layout and its own
       // reqId: sent by the host after the write, it overtook a newer pivot and
       // answered with the layout of the write (review 2026-11-02, C4).
       case 'cellEditResult':
+        onUndoWritten(msg.ri, msg.ci);
         _onCellEditResult(msg);
         if (msg.ok) { doRefresh(undefined, true); }
         break;
@@ -935,14 +771,7 @@ export function wireButtons(): void {
     setReformat(false);
   });
 
-  r.btnExport.addEventListener('click', () => {
-    if (!state.lastMatrix) return;
-    vscode.postMessage({
-      type: 'exportCsv',
-      csv: buildCsv(state.lastMatrix),
-      cubeName: state.cubeName,
-    });
-  });
+  r.btnExport.addEventListener('click', exportCsv);
 
   const bindToggle = (btn: HTMLButtonElement, axis: 'rows' | 'cols') => {
     btn.addEventListener('click', () => {

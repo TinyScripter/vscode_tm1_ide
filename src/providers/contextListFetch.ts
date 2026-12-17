@@ -22,7 +22,7 @@
 // in `onError` — the process editor does that (`logFetchError`), the console
 // does not.
 import type { Tm1Config } from '../tm1Rest/transport/types';
-import { fetchNames } from './fetchNames';
+import { fetchNames, type FetchNamesOptions } from './fetchNames';
 import { listCubes } from '../tm1Rest/cubeApi';
 import { listHierarchyNames } from '../tm1Rest/dimensionApi';
 import { listProcesses } from '../tm1Rest/processApi';
@@ -71,13 +71,13 @@ async function guarded<T>(
 
 const sorted = (names: string[]): string[] => names.slice().sort();
 
-export function fetchCubeNames(cfg: Tm1Config, onError?: FetchErrorSink): Promise<string[]> {
-  return guarded('fetchCubes', async () => sorted(await fetchNames('Cubes', cfg)), [], onError);
+export function fetchCubeNames(cfg: Tm1Config, onError?: FetchErrorSink, opts?: FetchNamesOptions): Promise<string[]> {
+  return guarded('fetchCubes', async () => sorted(await fetchNames('Cubes', cfg, opts)), [], onError);
 }
 
-export function fetchDimensionNames(cfg: Tm1Config, onError?: FetchErrorSink): Promise<string[]> {
+export function fetchDimensionNames(cfg: Tm1Config, onError?: FetchErrorSink, opts?: FetchNamesOptions): Promise<string[]> {
   return guarded('fetchDimensions',
-    async () => sorted(await fetchNames('Dimensions', cfg)), [], onError);
+    async () => sorted(await fetchNames('Dimensions', cfg, opts)), [], onError);
 }
 
 export function fetchHierarchyNamesFor(

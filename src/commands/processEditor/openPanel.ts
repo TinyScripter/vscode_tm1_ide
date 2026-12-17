@@ -10,7 +10,7 @@ import { extractProcessData, getPanelTitle } from './processEditorUtils';
 import { offerDraftRecovery } from './draftRecovery';
 import type { WebviewToHost } from '../../webviewClient/processEditorMonaco/protocol';
 import {
-  _sessions, type PanelSession, type ProcessCodeData,
+  _sessions, type PanelSession, type ProcessCodeData, type ServerVersion,
   draftKeyOf, getActivePanel, getExtensionUri, isLive, newPanelSession, panelKey, serverLabel, sessionScope, sessionOfPanel, setLastActivePanel,
 } from './state';
 import { registerWindow, unregisterWindow } from '../../workbench/windowRegistry';
@@ -67,7 +67,7 @@ export async function openProcess(processName: string, _node: any, config: Tm1Co
 
   const panel = vscode.window.createWebviewPanel(
     'tm1ProcessEditor',
-    getPanelTitle(processName, false, serverLabel(serverKey)),
+    getPanelTitle(processName, false, serverLabel(serverKey, config)),
     // Symbolic column: opens in the active group and thus in the same window
     // as the click that triggered it.
     vscode.ViewColumn.Active,
@@ -92,6 +92,7 @@ export async function openProcess(processName: string, _node: any, config: Tm1Co
       return undefined;
     }
     const processData = extractProcessData(processName, json);
+    const etag = typeof json['@odata.etag'] === 'string' ? json['@odata.etag'] as string : undefined;
     // A previous panel was closed with unsaved changes: offer them back before
     // the server version is handed to the webview. Declining discards the draft
     // — otherwise the prompt would return on every future open.
@@ -108,6 +109,14 @@ export async function openProcess(processName: string, _node: any, config: Tm1Co
       // Restored content differs from the server — the panel opens dirty, so the
       // user cannot mistake it for what TM1 holds.
       dirty: !!recovered,
+      server: etag === undefined ? undefined : {
+        etag,
+        code: {
+          prolog: processData.prolog, metadata: processData.metadata, data: processData.data, epilog: processData.epilog,
+          parameters: processData.parameters ?? [], variables: processData.variables ?? [], hasSecurity: processData.hasSecurity,
+        },
+        dataSource: processData.dataSource,
+      },
     };
   });
 }
@@ -117,6 +126,8 @@ export interface ProcessPanelData extends ProcessCodeData {
   dataSource: unknown;
   /** Open with the dirty marker (e.g. a recovered draft). */
   dirty?: boolean;
+  /** The server version loaded, for the save guard (`PanelSession.server`). */
+  server?: ServerVersion;
 }
 
 /**
@@ -159,7 +170,11 @@ export async function attachProcessPanel(
   panel.webview.html = getMonacoHtml(panel.webview, extensionUri);
 
   panel.onDidChangeViewState(e => {
-    if (e.webviewPanel.active) { setLastActivePanel(e.webviewPanel); }
+    if (e.webviewPanel.active) {
+      setLastActivePanel(e.webviewPanel);
+      // Back on the tab: a colleague's save shows now, not only at the next save.
+      void import('./conflict').then(m => m.checkServerChanged(session)).catch(() => { /* best-effort: the next save still guards */ });
+    }
   });
 
   // Captured below; disposed on panel close so the message listener does not
@@ -211,12 +226,13 @@ export async function attachProcessPanel(
     // Closed while loading (or replaced by a reopen): the panel is dead, its
     // webview throws on post.
     if (!isLive(session)) { return false; }
-    const { dataSource, dirty, ...code } = loaded;
+    const { dataSource, dirty, server, ...code } = loaded;
     session.code = code;
     session.dataSource = dataSource;
+    session.server = server;
     if (dirty) {
       session.dirty = true;
-      panel.title = getPanelTitle(processName, true, serverLabel(serverKey));
+      panel.title = getPanelTitle(processName, true, serverLabel(serverKey, session.config));
     }
     // Data is stored now. If the webview already signalled `monacoReady` (fast
     // load beat the fetch), hydrate it here; otherwise the monacoReady handler

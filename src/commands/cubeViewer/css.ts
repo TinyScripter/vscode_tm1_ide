@@ -63,8 +63,10 @@ export const CUBE_VIEWER_CSS = `
       display: flex; align-items: center; flex-wrap: wrap;
       gap: 4px; padding: 4px 10px; min-width: 0;
     }
+    /* Capped at half the bar: with wide row headers in a narrow window the
+       column zone would otherwise be squeezed to one chip width. */
     .axis-zone-rows {
-      width: var(--cv-rows-zone-w, 240px); flex: 0 0 auto;
+      width: min(var(--cv-rows-zone-w, 240px), 50%); flex: 0 0 auto;
     }
     .axis-zone-cols { flex: 1 1 auto; }
     /* Toned down since the placeholder (.drop-ghost) shows the position —
@@ -134,6 +136,7 @@ export const CUBE_VIEWER_CSS = `
       border: 1px solid var(--cv-grid-line-strong);
       border-radius: 3px;
       white-space: nowrap;
+      flex-shrink: 0; /* a full zone wraps whole chips; a squeezed chip broke its x to a second line */
       transition: border-color 0.1s, background 0.1s;
     }
     .dim-chip:hover { border-color: var(--cv-accent); }

@@ -123,6 +123,7 @@ const editorBuild = {
     'transactionLog': 'src/webviewClient/transactionLog/index.ts',
     'consolidationCompare': 'src/webviewClient/consolidationCompare/index.ts',
     'feederAudit': 'src/webviewClient/feederAudit/index.ts',
+    'cubeExport': 'src/webviewClient/cubeExport/index.ts',
     'messageLogStartup': 'src/webviewClient/messageLogStartup/index.ts',
     'messageLogAnalysis': 'src/webviewClient/messageLogAnalysis/index.ts',
     'createCube': 'src/webviewClient/createCube/index.ts',

@@ -19,6 +19,7 @@ import { getSubset, listSubsetElementNames } from '../../tm1Rest/subsetApi';
 import { readViewForCopy } from '../../tm1Rest/viewCopyApi';
 import { CHORE_ACTIVE_PART, CHORE_MODE_PART, renderParts, type Parts } from '../../webviews/bulkComparePure';
 import type { DeployItem } from './deployCheck';
+import { startInstant } from '../chore/choreOverviewPure';
 
 const json = (v: unknown): string => JSON.stringify(v ?? null, null, 2);
 
@@ -49,7 +50,8 @@ async function choreDoc(cfg: Tm1Config, name: string): Promise<Parts> {
   return [
     ['Header', json({
       Name: c.Name,
-      StartTime: c.StartTime,
+      // The instant, not the spelling: v12 writes `04:00+01:00` where v11 wrote `04:00:00+01:00` (E2E git-F2).
+      StartTime: startInstant(c.StartTime),
       Frequency: c.Frequency,
       DSTSensitive: c.DST,
     })],

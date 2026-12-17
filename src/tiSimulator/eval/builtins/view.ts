@@ -141,12 +141,13 @@ export const VIEW_AXIS_BUILTINS: Builtin[] = [
   {
     name: 'ViewTitleDimensionSet',
     invoke: (args, fx) => {
-      expectArity('ViewTitleDimensionSet', args, 4);
+      expectArity('ViewTitleDimensionSet', args, 3);
       if (!fx) return 1;
       const k = viewKey(asString(args[0]), asString(args[1]));
       const v = fx.views.get(k) ?? { cube: asString(args[0]), view: asString(args[1]) };
       v.titleDims = v.titleDims ?? new Map();
-      v.titleDims.set(Math.floor(asNumber(args[3], 'ViewTitleDimensionSet', 3)), asString(args[2]));
+      // TM1 takes no position for a title dimension; titles keep call order.
+      v.titleDims.set(v.titleDims.size + 1, asString(args[2]));
       fx.views.set(k, v);
       return 1;
     },

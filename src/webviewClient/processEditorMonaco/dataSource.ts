@@ -608,6 +608,15 @@ function bindEvents(): void {
         if (current.Type === 'TM1DimensionSubset') { current.subset = ''; }
         rerender();
       }
+      // The ODBC actions render disabled on an empty query; typing one has to
+      // release them, and a rerender here would take the focus out of the field.
+      if (field === 'Query') {
+        const empty = !String(current.Query ?? '').trim();
+        for (const id of ['btn-ds-odbc-preview', 'btn-ds-odbc-preview-100', 'btn-ds-odbc-vars']) {
+          const b = document.getElementById(id) as HTMLButtonElement | null;
+          if (b) { b.disabled = empty; }
+        }
+      }
 
       notifyChange();
     });

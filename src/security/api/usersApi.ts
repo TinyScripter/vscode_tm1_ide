@@ -5,6 +5,7 @@ import { parseBody } from '../../tm1Rest/parseRest';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { User, NewUserInput } from '../types/user';
 import { encodeKey } from './_odata';
+import type { SYSTEM_GROUPS } from '../types/group';
 
 interface UsersResponse {
   value: Array<{
@@ -27,17 +28,30 @@ export async function listUsers(cfg: Tm1Config): Promise<User[]> {
   }));
 }
 
+/**
+ * The built-in group that makes a user of this type. TM1 ignores `Type` on
+ * POST and derives it from these groups (measured 2026-12-16 on 11.8 and 12.5:
+ * Type Admin without a group reads back as User; group ADMIN reads back as Admin).
+ */
+const TYPE_GROUP: Partial<Record<NewUserInput['type'], typeof SYSTEM_GROUPS[number]>> = {
+  Admin: 'ADMIN', SecurityAdmin: 'SecurityAdmin', DataAdmin: 'DataAdmin', OperationsAdmin: 'OperationsAdmin',
+};
+
 export async function createUser(cfg: Tm1Config, input: NewUserInput): Promise<void> {
   const body: Record<string, unknown> = {
     Name: input.name,
     Type: input.type,
     Password: input.password,
   };
-  if (input.groups.length > 0) {
+  const typeGroup = TYPE_GROUP[input.type];
+  const groups = typeGroup && !input.groups.some(g => g.toLowerCase() === typeGroup.toLowerCase())
+    ? [...input.groups, typeGroup]
+    : input.groups;
+  if (groups.length > 0) {
     // `Groups@odata.bind` values are RESOURCE PATHS (URI references), not OData
     // literals — quote-doubling alone is not enough, they must be percent-encoded
     // too (a group name with `/` would otherwise split the path segment).
-    body['Groups@odata.bind'] = input.groups.map(g => `Groups('${encodeKey(g)}')`);
+    body['Groups@odata.bind'] = groups.map(g => `Groups('${encodeKey(g)}')`);
   }
   const res = await apiRequest('POST', 'Users', JSON.stringify(body), undefined, cfg);
   assertOk(res, 'createUser');

@@ -13,7 +13,7 @@
 
 import { vscode } from './vscodeApi';
 import { initDomRefs } from './dom';
-import { wireGridDblClick, wireUndoShortcut } from './editor';
+import { wireGridDblClick, wireGridKeys, wireUndoShortcut } from './editor';
 import { wireDragAndDrop } from './axis';
 import { wireMessageHandler, wireButtons } from './messaging';
 import { wireViewPicker } from './viewPicker';
@@ -30,6 +30,7 @@ function bootstrap(): void {
   wireMessageHandler();
   wireButtons();
   wireGridDblClick();
+  wireGridKeys();
   wireUndoShortcut();
   wireDragAndDrop();
   wireViewPicker();

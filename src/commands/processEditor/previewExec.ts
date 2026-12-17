@@ -14,6 +14,7 @@
  *   visible rather than silent.
  */
 
+import { randomUUID } from 'crypto';
 import { apiRequest, apiRequestBinary } from '../../tm1Rest/client';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { errMsg } from '../../utils/errMsg';
@@ -22,11 +23,16 @@ import { decodeServerText } from '../../utils/serverText';
 import { classifyExecuteStatus, fetchErrorLog, findLatestErrorLogFile } from '../../tm1Rest/executionApi';
 import { isOk } from '../../tm1Rest/httpError';
 
+/** `noTextReason` of a run that wrote no log at all — for the ODBC path: no row was rejected. */
+export const NO_LOG_NAMED = 'the server named no log file';
+
 export interface InlinePreviewResult {
   /** Captured log text, or undefined when the log could not be read. */
   text?: string;
   /** `ProcessExecuteStatusCode` as reported, for callers that care. */
   status: string;
+  /** Why `text` is missing: no log was named, or reading it failed. */
+  noTextReason?: string;
 }
 
 export interface InlinePreviewOptions {
@@ -42,12 +48,23 @@ export interface InlinePreviewOptions {
    * TM1's own error log and only the server knows its name.
    */
   expandErrorLog?: boolean;
-  /** Process name in the payload — used to find the error log of a failed run. */
-  processName: string;
+  /**
+   * Prefix of the process name. Each run gets a name of its own (prefix plus a
+   * random suffix), handed to `buildBody` and used to find the run's log: with
+   * one shared name a run read (and the ODBC path deleted) the log of another,
+   * concurrent run (review F77).
+   */
+  runNamePrefix: string;
   /** Prefix for cleanup warnings, e.g. `asciiPreview`. */
   label: string;
   /** What the log holds, for the cleanup warning. */
   describeContents: string;
+  /**
+   * Throw the cause of a failed execution call instead of answering undefined.
+   * For callers without a second read strategy: there the swallowed cause left
+   * only a generic "could not read" that named nothing.
+   */
+  throwOnExecFailure?: boolean;
 }
 
 /**
@@ -78,9 +95,11 @@ export async function describeFailedPreview(
  */
 export async function runInlinePreview(
   config: Tm1Config,
-  body: string,
+  buildBody: (processName: string) => string,
   opts: InlinePreviewOptions,
 ): Promise<InlinePreviewResult | undefined> {
+  const runName = `${opts.runNamePrefix}_${randomUUID().replace(/-/g, '')}`;
+  const body = buildBody(runName);
   const action = opts.expandErrorLog
     ? 'ExecuteProcessWithReturn?$expand=ErrorLogFile'
     : 'ExecuteProcessWithReturn';
@@ -88,33 +107,53 @@ export async function runInlinePreview(
   let exec;
   try {
     exec = await apiRequest('POST', action, body, undefined, config);
-  } catch {
+  } catch (err) {
+    if (opts.throwOnExecFailure) { throw err; }
     return undefined;
   }
-  if (!isOk(exec)) { return undefined; }
+  if (!isOk(exec)) {
+    if (opts.throwOnExecFailure) {
+      throw new Error(`HTTP ${exec.statusCode} — ${String(exec.body ?? '').slice(0, 500)}`);
+    }
+    return undefined;
+  }
 
   const parsed = JSON.parse(exec.body || '{}') as {
     ProcessExecuteStatusCode?: string;
     ErrorLogFile?: { Filename?: string };
   };
   const status = String(parsed.ProcessExecuteStatusCode ?? '');
-  const serverLogName = parsed.ErrorLogFile?.Filename;
+  let serverLogName = parsed.ErrorLogFile?.Filename;
+  // Some 11.x servers answer `CompletedSuccessfully` and name no `ErrorLogFile`
+  // although the run rejected records and wrote the log (reported 2026-12-14,
+  // Oracle source: the ten rows sat in the file, the preview said "no rows").
+  // The newest log of this process name is then the run's own: the name is
+  // unique to this run, so no older log can carry it.
+  if (!serverLogName && opts.expandErrorLog && !opts.logPath) {
+    serverLogName = await findLatestErrorLogFile(config, runName);
+  }
 
   if (classifyExecuteStatus(status) === 'major') {
-    throw new Error(await describeFailedPreview(config, status, opts.processName, serverLogName));
+    throw new Error(await describeFailedPreview(config, status, runName, serverLogName));
   }
 
   const logPath = opts.logPath
     ?? (serverLogName ? `ErrorLogFiles('${encodeODataKey(serverLogName)}')` : undefined);
-  if (!logPath) { return { status }; }
+  if (!logPath) { return { status, noTextReason: NO_LOG_NAMED }; }
 
   let text: string | undefined;
+  let noTextReason: string | undefined;
   try {
     const log = await apiRequestBinary('GET', `${logPath}/Content`, undefined, config);
     if (isOk(log)) {
       text = decodeServerText(log.body);
+      if (!text) { noTextReason = `${logPath} is empty`; }
+    } else {
+      noTextReason = `GET ${logPath}/Content answered HTTP ${log.statusCode}`;
     }
-  } catch { /* text stays undefined */ }
+  } catch (err) {
+    noTextReason = `GET ${logPath}/Content failed: ${errMsg(err)}`;
+  }
 
   // Best-effort cleanup (fire-and-forget) — but NOT silent: the log holds
   // verbatim datasource rows, so a server that refuses the DELETE leaves that
@@ -129,5 +168,5 @@ export async function runInlinePreview(
       console.warn(`[${opts.label}] temp log not deleted: ${errMsg(err)} — it still holds ${opts.describeContents} on the TM1 server`);
     });
 
-  return { text, status };
+  return { text, status, ...(noTextReason ? { noTextReason } : {}) };
 }

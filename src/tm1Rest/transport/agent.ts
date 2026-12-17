@@ -6,6 +6,7 @@ import { HttpProxyAgent } from 'http-proxy-agent';
 import type { Tm1Config } from './types';
 import { setRequestGateLimit } from './requestGate';
 import { resolveProxy, type ProxyDecision, type ProxySettings } from './proxy';
+import { readNumberSetting } from '../../utils/numberSetting';
 
 /**
  * Pins the agent's socket-pool key to `host:port:tls`.
@@ -113,7 +114,7 @@ export function applyMaxSocketsSetting(): void {
 
 /** Read the configured socket cap (`tm1.maxSockets`). */
 function readMaxSockets(): number | undefined {
-  return vscode.workspace.getConfiguration('tm1').get<number>('maxSockets');
+  return readNumberSetting('tm1.maxSockets');
 }
 
 /**

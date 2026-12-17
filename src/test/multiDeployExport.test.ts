@@ -21,7 +21,7 @@ vi.mock('../commands/serverManager', () => ({
   getServerNameByUrl: vi.fn(() => undefined),
   formatServerLabel: vi.fn((url?: string) => url ?? ''),
 }));
-vi.mock('../commands/processEditor/deploy', () => ({
+vi.mock('../commands/processEditor/pickDeployTarget', () => ({
   pickDeployTarget: vi.fn(),
 }));
 vi.mock('fs', async () => {
@@ -104,7 +104,8 @@ describe('deployMultipleProcessesToServerCommand', () => {
   });
 
   it('happy path: GET each + deployProcess(targetCfg) per node, no rename', async () => {
-    vi.mocked(getServerConfig).mockReturnValue(FAKE_CFG);
+    // Two real servers: a second profile on the same URL is no target (E2E git-F6).
+    vi.mocked(getServerConfig).mockImplementation((id: string) => ({ ...FAKE_CFG, serverUrl: `http://${id}` }));
     vi.mocked(getConnectedIds).mockReturnValue(['srvA', 'srvB']);
     win.showQuickPick.mockResolvedValueOnce({ id: 'srvB', label: 'srvB' });
     // Fresh object per call: parseBody empties `body` after reading it.
@@ -120,7 +121,8 @@ describe('deployMultipleProcessesToServerCommand', () => {
   });
 
   it('reports failures per process without aborting loop', async () => {
-    vi.mocked(getServerConfig).mockReturnValue(FAKE_CFG);
+    // Two real servers: a second profile on the same URL is no target (E2E git-F6).
+    vi.mocked(getServerConfig).mockImplementation((id: string) => ({ ...FAKE_CFG, serverUrl: `http://${id}` }));
     vi.mocked(getConnectedIds).mockReturnValue(['srvA', 'srvB']);
     win.showQuickPick.mockResolvedValueOnce({ id: 'srvB', label: 'srvB' });
     vi.mocked(apiRequest)
@@ -161,11 +163,15 @@ describe('exportSelectedProcessesCommand', () => {
   it('happy path: writes <name>.pro per node into target dir', async () => {
     vi.mocked(getServerConfig).mockReturnValue(FAKE_CFG);
     win.showOpenDialog.mockResolvedValueOnce([{ fsPath: '/tmp/out' }]);
-    vi.mocked(apiRequest).mockImplementation(async () => ({ statusCode: 200, body: JSON.stringify(FAKE_PROCESS) }) as any);
+    vi.mocked(apiRequest).mockImplementation(async () => ({
+      statusCode: 200, body: JSON.stringify({ value: [FAKE_PROCESS, { ...FAKE_PROCESS, Name: 'P2' }] }),
+    }) as any);
 
     await exportSelectedProcessesCommand(undefined, [node('P1', 'a'), node('P2', 'a')]);
 
-    expect(apiRequest).toHaveBeenCalledTimes(2);
+    // One filtered request for both processes.
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(decodeURIComponent(String(vi.mocked(apiRequest).mock.calls[0][1]))).toContain("$filter=Name eq 'P1' or Name eq 'P2'");
     expect(fs.writeFileSync).toHaveBeenCalledTimes(2);
     const paths = vi.mocked(fs.writeFileSync).mock.calls.map(c => c[0]);
     expect(paths).toEqual(['/tmp/out/P1.pro', '/tmp/out/P2.pro']);
@@ -176,13 +182,27 @@ describe('exportSelectedProcessesCommand', () => {
   it('per-process failures collected, others still written', async () => {
     vi.mocked(getServerConfig).mockReturnValue(FAKE_CFG);
     win.showOpenDialog.mockResolvedValueOnce([{ fsPath: '/tmp/out' }]);
+    // `Px` is missing from the server's answer.
     vi.mocked(apiRequest)
-      .mockResolvedValueOnce({ statusCode: 404, body: '' } as any)
-      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify(FAKE_PROCESS) } as any);
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [{ ...FAKE_PROCESS, Name: 'P2' }] }) } as any);
 
     await exportSelectedProcessesCommand(undefined, [node('Px', 'a'), node('P2', 'a')]);
 
     expect(fs.writeFileSync).toHaveBeenCalledTimes(1);
     expect(win.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('1/2 exported'));
+  });
+
+  it('a failed batch request falls back to one GET per process', async () => {
+    vi.mocked(getServerConfig).mockReturnValue(FAKE_CFG);
+    win.showOpenDialog.mockResolvedValueOnce([{ fsPath: '/tmp/out' }]);
+    vi.mocked(apiRequest)
+      .mockResolvedValueOnce({ statusCode: 500, body: '' } as any)
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify(FAKE_PROCESS) } as any)
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ ...FAKE_PROCESS, Name: 'P2' }) } as any);
+
+    await exportSelectedProcessesCommand(undefined, [node('P1', 'a'), node('P2', 'a')]);
+
+    expect(apiRequest).toHaveBeenCalledTimes(3);
+    expect(fs.writeFileSync).toHaveBeenCalledTimes(2);
   });
 });

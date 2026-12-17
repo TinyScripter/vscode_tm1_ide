@@ -16,6 +16,7 @@
 
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../tm1Rest/transport/types';
+import { sameInstance } from '../utils/serverUrl';
 import { WebviewPanelHost } from './webviewPanelHost';
 import { renderWebviewShell } from './webviewShell';
 import { escapeHtml } from '../utils/escapeHtml';
@@ -189,29 +190,16 @@ function serverLabel(serverUrl?: string, fallback = ''): string {
  * subsets `saveSubset` asks per piece after flattening. The user
  * believes to have migrated in the process.
  */
-export function targetOptions(sourceServerId: string, sourceUrl?: string): TargetOption[] {
+export function targetOptions(sourceServerId: string, source?: Tm1Config): TargetOption[] {
   const out: TargetOption[] = [];
   for (const id of getConnectedIds()) {
     if (id === sourceServerId) { continue; }
     const cfg = getServerConfig(id);
     if (!cfg) { continue; }
-    if (sameServer(cfg.serverUrl, sourceUrl)) { continue; }
+    if (sameInstance(cfg, source)) { continue; }
     out.push({ id, label: serverLabel(cfg.serverUrl, id), url: cfg.serverUrl ?? '' });
   }
   return out;
-}
-
-/**
- * Do two accesses point to the same instance?
- *
- * The normalized URL is compared, not the string: a trailing
- * slash and the upper/lower case of the host name
- * do not make a different server.
- */
-export function sameServer(a?: string, b?: string): boolean {
-  if (!a || !b) { return false; }
-  const norm = (u: string): string => u.trim().replace(/\/+$/, '').toLowerCase();
-  return norm(a) === norm(b);
 }
 
 /** Which autocomplete name lists a kind invalidates on the TARGET. */
@@ -281,7 +269,7 @@ export class BulkDeployPanel {
     if (msg.type === 'ready') {
       post({
         type: 'init', l10n, sourceLabel: cfg.serverUrl ?? '',
-        targets: targetOptions(serverId, cfg.serverUrl),
+        targets: targetOptions(serverId, cfg),
       });
       return;
     }
@@ -289,7 +277,7 @@ export class BulkDeployPanel {
     // Read the list ANEW, do not show the one remembered on open: whoever
     // connects to the target only after opening would otherwise never find it.
     if (msg.type === 'targets') {
-      post({ type: 'targets', targets: targetOptions(serverId, cfg.serverUrl) });
+      post({ type: 'targets', targets: targetOptions(serverId, cfg) });
       return;
     }
 
@@ -314,7 +302,7 @@ export class BulkDeployPanel {
     // Second bolt behind the target list: the list is built on open,
     // the request runs later. If a profile for the same instance is added in
     // between, it would otherwise stand ready as a target.
-    if (sameServer(targetCfg.serverUrl, cfg.serverUrl)) {
+    if (sameInstance(targetCfg, cfg)) {
       post({
         type: 'error', gen,
         message: vscode.l10n.t('Source and target are the same server.'),
@@ -432,8 +420,10 @@ export class BulkDeployPanel {
       return;
     }
     const answer = await vscode.window.showWarningMessage(
-      vscode.l10n.t('Deploy {0} objects to "{1}"? Objects of the same name are overwritten there.',
-        String(writable.length), targetLabel),
+      writable.length === 1
+        ? vscode.l10n.t('Deploy 1 object to "{0}"? An object of the same name is overwritten there.', targetLabel)
+        : vscode.l10n.t('Deploy {0} objects to "{1}"? Objects of the same name are overwritten there.',
+          String(writable.length), targetLabel),
       { modal: true, detail },
       DEPLOY,
     );
@@ -452,18 +442,22 @@ export class BulkDeployPanel {
         `${(i.parent ?? '').toLowerCase()}|${(i.hierarchy ?? i.parent ?? '').toLowerCase()}`
         + `|${i.name.toLowerCase()}`));
     let flatten: FlattenChoice = 'all';
+    // "Skip those" must hold for every source kind: a dynamic source goes to
+    // saveExpressionSubset, which never sees `flatten` (E2E w-base-F1).
+    let skipExisting = new Set<typeof writable[number]>();
     if (overwrittenSubsets.length > 0) {
       const REPLACE = vscode.l10n.t('Replace');
       const SKIP = vscode.l10n.t('Skip those');
       const pick = await vscode.window.showWarningMessage(
         vscode.l10n.t(
-          '{0} of the selected subsets already exist on "{1}". A dynamic subset there loses its MDX expression and becomes a fixed list.',
+          '{0} of the selected subsets already exist on "{1}". Replace overwrites them with the source definition (a dynamic subset there becomes a fixed list if the source is one). Skip those leaves them unchanged.',
           String(overwrittenSubsets.length), targetLabel),
         { modal: true, detail: overwrittenSubsets.slice(0, 12).map(i => `• ${rowLabel(i)}`).join('\n') },
         REPLACE, SKIP,
       );
       if (pick === undefined) { post({ type: 'busy', on: false, gen }); return; }
       flatten = pick === SKIP ? 'skip' : 'all';
+      if (pick === SKIP) { skipExisting = new Set(overwrittenSubsets); }
     }
 
     post({ type: 'busy', on: true, label: l10n.deploying, gen });
@@ -484,18 +478,18 @@ export class BulkDeployPanel {
       cancellable: true,
     }, async (progress, token) => {
       let done = 0;
-      for (const item of writable) {
+      const deployItem = async (item: DeployRef): Promise<DeployOutcome> => {
         done++;
         // Cancel does NOT mean done: the rest counts as skipped,
         // otherwise the report names more successes than there were.
-        if (token.isCancellationRequested) {
-          outcomes.push({ ...item, ok: true, skipped: true });
-          continue;
+        if (token.isCancellationRequested || skipExisting.has(item)) {
+          return { ...item, ok: true, skipped: true };
         }
         progress.report({
           message: `${rowLabel(item)} (${done}/${writable.length})`,
           increment: 100 / writable.length,
         });
+        touchedKinds.add(item.kind);
         try {
           // The inventory is still there from the check step: without it the
           // view copy asks again for cube and subsets, although both were already read in
@@ -508,17 +502,24 @@ export class BulkDeployPanel {
             targetSubsets?.add(`${(item.parent ?? '').toLowerCase()}|${(item.hierarchy ?? item.parent ?? '').toLowerCase()}`
               + `|${item.name.toLowerCase()}`);
           }
-          outcomes.push({
+          return {
             ...item, ok: true, skipped: res === 'cancelled',
             warn: typeof res === 'object' ? res.warn : undefined,
-          });
+          };
         } catch (err) {
           // No exit on an ERROR: otherwise the selection hangs half
           // transferred in the air, and which half, one would have to guess.
           // The user's cancel above is something else — that one is intended.
-          outcomes.push({ ...item, ok: false, reason: errMsg(err) });
+          return { ...item, ok: false, reason: errMsg(err) };
         }
-        touchedKinds.add(item.kind);
+      };
+      // Objects of one kind do not depend on each other: four at a time
+      // (40 processes at 50 ms RTT: 4.5 s -> 1.2 s, 2026-12-13). The kinds
+      // stay one after the other in their sorted order — a view needs the
+      // subsets of the same run.
+      for (let i = 0, j = 0; i < writable.length; i = j) {
+        while (j < writable.length && writable[j].kind === writable[i].kind) { j++; }
+        outcomes.push(...await mapLimit(writable.slice(i, j), 4, deployItem));
       }
     });
 

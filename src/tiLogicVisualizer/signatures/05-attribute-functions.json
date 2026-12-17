@@ -87,7 +87,7 @@
       {
         "name": "AttrPutN",
         "minParams": 4,
-        "maxParams": 6,
+        "maxParams": 5,
         "params": [
           {
             "name": "Value",
@@ -106,12 +106,8 @@
             "type": "string"
           },
           {
-            "name": "LocaleOrPassSecurity",
-            "type": "any"
-          },
-          {
-            "name": "PassSecurity",
-            "type": "any"
+            "name": "LocaleCode",
+            "type": "string"
           }
         ],
         "returnType": "void"

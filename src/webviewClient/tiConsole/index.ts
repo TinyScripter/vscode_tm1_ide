@@ -17,6 +17,7 @@ import { getL10n, fmt } from '../_shared/l10n';
 import type { HostToWebview, WebviewToHost } from './protocol';
 import type { TiHistoryEntry } from '../../webviews/tiConsolePure';
 import { getVsCodeApi } from '../_shared/vscodeApi';
+import { fmtNumber } from '../../utils/displayFormat';
 
 const L = getL10n();
 
@@ -165,7 +166,7 @@ function renderHistory(entries: TiHistoryEntry[]): void {
     const meta = document.createElement('div');
     meta.className = 'hi-meta';
     const left = document.createElement('span');
-    left.textContent = `${e.ok ? '✓' : '✕'} ${fmt(L, 'elapsed', e.elapsedMs.toLocaleString())} · ${relative(e.timestamp)}`;
+    left.textContent = `${e.ok ? '✓' : '✕'} ${fmt(L, 'elapsed', fmtNumber(e.elapsedMs))} · ${relative(e.timestamp)}`;
     const spacer = document.createElement('span');
     spacer.className = 'hi-spacer';
     const again = document.createElement('button');
@@ -237,7 +238,7 @@ window.addEventListener('message', (ev: MessageEvent<HostToWebview>) => {
   }
   if (msg.type === 'result') {
     setBusy(false);
-    const elapsed = fmt(L, 'elapsed', msg.elapsedMs.toLocaleString());
+    const elapsed = fmt(L, 'elapsed', fmtNumber(msg.elapsedMs));
     statusEl.textContent = elapsed;
     if (msg.ok) {
       setOut(`${L.ok ?? 'Completed successfully.'} (${elapsed})`, 'ok');

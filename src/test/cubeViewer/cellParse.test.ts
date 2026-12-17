@@ -90,12 +90,12 @@ describe('parseTitleAndTuples on capped (paged) structure', () => {
     };
     const colAxis = {
       Ordinal: 0, Cardinality: 1,
-      Hierarchies: [{ Name: 'dim_Kennzahl' }],
+      Hierarchies: [{ Name: 'dim_Measure' }],
       Tuples: [{ Members: [{ Name: 'Umsatz' }] }],
     };
     const tt = parseTitleAndTuples([colAxis, rowAxis], rowAxis, colAxis);
     expect(tt.rowDims).toEqual(['dim_Linie', 'dim_Zeit']);
-    expect(tt.colDims).toEqual(['dim_Kennzahl']);
+    expect(tt.colDims).toEqual(['dim_Measure']);
     expect(tt.rowTuples.length).toBe(2); // only the page, not 14784
     expect(tt.rowElements).toEqual(['S1 / Jan', 'S1 / Feb']);
   });

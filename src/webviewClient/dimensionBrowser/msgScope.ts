@@ -163,6 +163,8 @@ export const MSG_SCOPE: { [K in HostToWebview['type']]: ScopeOf<Extract<HostToWe
    * (`viewPath.ts#onViewRows`), not here.
    */
   viewRows: 'strict',
+  /** Only the browser that shows the saved hierarchy refetches. */
+  dimensionChanged: 'strict',
   /**
    * `strict` like `viewRows`: a count for the OLD hierarchy must no longer
    * write after a switch. It is even more susceptible than the rows — it runs

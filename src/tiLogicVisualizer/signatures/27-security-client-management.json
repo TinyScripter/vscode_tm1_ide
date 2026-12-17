@@ -6,14 +6,10 @@
       {
         "name": "AddClient",
         "minParams": 1,
-        "maxParams": 2,
+        "maxParams": 1,
         "params": [
           {
             "name": "User",
-            "type": "string"
-          },
-          {
-            "name": "Password",
             "type": "string"
           }
         ],

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { Tm1TreeNode, getIconForNodeType } from './tm1TreeNodes';
+import { getUserRole, isModelAdmin } from '../serverState/userRole';
+import { Tm1TreeNode, categoryLabel, getIconForNodeType } from './tm1TreeNodes';
 import type { Tm1Config } from '../tm1Rest/transport/types';
 import { listFiles, isUserFile } from '../tm1Rest/filesApi';
 import { fetchNames } from './fetchNames';
@@ -630,7 +631,7 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
       const toggle = isControlToggleGroup(key);
       const node = new Tm1TreeNode(
         'category',
-        key,
+        categoryLabel(key),
         vscode.TreeItemCollapsibleState.Collapsed,
         {
           categoryKey: key, serverId,
@@ -652,19 +653,19 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
       this._categoryNodeCache.set(`${serverId}::${key}`, node);
       return node;
     });
-    const messageLogNode = new Tm1TreeNode('messageLog', 'Message Log', vscode.TreeItemCollapsibleState.None, { serverId }, this._extensionUri);
+    const messageLogNode = new Tm1TreeNode('messageLog', vscode.l10n.t('Message Log'), vscode.TreeItemCollapsibleState.None, { serverId }, this._extensionUri);
     // Tools that open a window rather than list objects. The ones without a
     // node of their own were reachable only from the server's context menu,
     // which stays as it is.
     const toolsNode = new Tm1TreeNode('toolsRoot', vscode.l10n.t('Tools'), vscode.TreeItemCollapsibleState.Collapsed, { serverId }, this._extensionUri);
-    const applicationsRootNode = new Tm1TreeNode('applicationsRoot', 'Applications', vscode.TreeItemCollapsibleState.Collapsed, { serverId, appPath: [] }, this._extensionUri);
+    const applicationsRootNode = new Tm1TreeNode('applicationsRoot', vscode.l10n.t('Applications'), vscode.TreeItemCollapsibleState.Collapsed, { serverId, appPath: [] }, this._extensionUri);
     const activeSandbox = this._sandboxTracker?.getActive(serverId);
-    const sandboxesLabel = activeSandbox ? vscode.l10n.t('Sandboxes — active: {0}', activeSandbox) : 'Sandboxes';
+    const sandboxesLabel = activeSandbox ? vscode.l10n.t('Sandboxes — active: {0}', activeSandbox) : vscode.l10n.t('Sandboxes');
     const sandboxesRootNode = sandboxesEnabled
       ? new Tm1TreeNode('sandboxesRoot', sandboxesLabel, vscode.TreeItemCollapsibleState.Collapsed, { serverId }, this._extensionUri)
       : null;
     // Order: Applications, Cubes, Dimensions, Processes, Chores, Sandboxes, Threads, Message Log, Tools, Workbenches
-    const choresIdx = catNodes.findIndex(n => n.label === 'Chores');
+    const choresIdx = catNodes.findIndex(n => n.meta.categoryKey === 'Chores');
     const beforeThreads = choresIdx >= 0 ? catNodes.slice(0, choresIdx + 1) : catNodes.slice(0, 4);
     const afterChores   = choresIdx >= 0 ? catNodes.slice(choresIdx + 1)    : catNodes.slice(4);
     const optional = sandboxesRootNode ? [sandboxesRootNode] : [];
@@ -833,12 +834,12 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
     const { cubeName, serverId } = element.meta;
     const nodes: Tm1TreeNode[] = [];
     if (await this._cubeHasRules(cubeName as string, serverId as string)) {
-      nodes.push(new Tm1TreeNode('cubeRule', 'Rules', vscode.TreeItemCollapsibleState.None, { cubeName, serverId }, this._extensionUri));
+      nodes.push(new Tm1TreeNode('cubeRule', vscode.l10n.t('Rules'), vscode.TreeItemCollapsibleState.None, { cubeName, serverId }, this._extensionUri));
     }
     nodes.push(
-      new Tm1TreeNode('cubeSubCategory', 'Dimensions',    vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'Dimensions',   serverId }, this._extensionUri),
-      new Tm1TreeNode('cubeSubCategory', 'Views',         vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'Views',        serverId }, this._extensionUri),
-      new Tm1TreeNode('cubeSubCategory', 'Private Views', vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'PrivateViews', serverId }, this._extensionUri),
+      new Tm1TreeNode('cubeSubCategory', vscode.l10n.t('Dimensions'), vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'Dimensions',   serverId }, this._extensionUri),
+      new Tm1TreeNode('cubeSubCategory', vscode.l10n.t('Views'), vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'Views',        serverId }, this._extensionUri),
+      new Tm1TreeNode('cubeSubCategory', vscode.l10n.t('Private Views'), vscode.TreeItemCollapsibleState.Collapsed,  { cubeName, subKey: 'PrivateViews', serverId }, this._extensionUri),
     );
     return nodes;
   }
@@ -952,6 +953,19 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
   }
 
   private async _getCategoryChildren(element: Tm1TreeNode): Promise<Tm1TreeNode[]> {
+    const nodes = await this._loadCategoryChildren(element);
+    // A user without read rights gets an empty list with HTTP 200 (measured
+    // 2026-12-13): say why instead of a silent empty node (w-nonadmin O1).
+    const { categoryKey, serverId } = element.meta;
+    if (nodes.length === 0 && !this._filterText && ['Cubes', 'Dimensions', 'Processes', 'Chores'].includes(categoryKey)
+        && !isModelAdmin(getUserRole(serverId))) {
+      const msg = vscode.l10n.t('Nothing visible — your user may lack read rights on this server.');
+      return [new Tm1TreeNode('error', msg, vscode.TreeItemCollapsibleState.None, { message: msg, info: true, parentNode: element }, this._extensionUri)];
+    }
+    return nodes;
+  }
+
+  private async _loadCategoryChildren(element: Tm1TreeNode): Promise<Tm1TreeNode[]> {
     const key = element.meta.categoryKey as string;
     const { serverId } = element.meta;
     const cfg = this._getConfig(serverId);
@@ -964,9 +978,10 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
           // Derive from the SAME list (before the visibility filter that
           // hides `}`-cubes) which base cube already has a picklist cube.
           // Costs no additional query.
-          const withPicklist = indexPicklistCubes(items.map(item => item.Name));
-          const visible = items.map(item => item.Name).filter(name => this._filterByName(name, serverId, 'Cubes'));
-          const { plain, clusters } = splitControlObjects(visible);
+          const allNames = items.map(item => item.Name);
+          const withPicklist = indexPicklistCubes(allNames);
+          const visible = allNames.filter(name => this._filterByName(name, serverId, 'Cubes'));
+          const { plain, clusters } = splitControlObjects(visible, allNames);
           // Clusters FIRST: they are collapsed, so they need one line each,
           // and sit as a block above the long list instead of sliding to
           // its end, where you would have to hunt for them (flameY3T1,
@@ -988,7 +1003,7 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
         case 'Dimensions': {
           const names = await listDimensionNames(cfg);
           const visible = names.filter(name => this._filterByName(name, serverId, 'Dimensions'));
-          const { plain, clusters } = splitControlObjects(visible);
+          const { plain, clusters } = splitControlObjects(visible, names);
           return [
             ...clusters.map(c => this._makeControlGroupNode(c, 'Dimensions', serverId)),
             ...plain.map(name => new Tm1TreeNode('dimension', name, vscode.TreeItemCollapsibleState.Collapsed, { dimName: name, serverId }, this._extensionUri)),
@@ -1006,7 +1021,7 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
           // Control processes do NOT go through process grouping: that
           // works with a marker the user sets for their own processes,
           // and `}`-names have nothing to do with that.
-          const { plain, clusters } = splitControlObjects(names);
+          const { plain, clusters } = splitControlObjects(names, allNames);
           const { token, mode } = this._getProcessGroupConfig(serverId);
           const groups = groupProcesses(plain, token, mode);
           const controlNodes = clusters.map(c => this._makeControlGroupNode(c, 'Processes', serverId));

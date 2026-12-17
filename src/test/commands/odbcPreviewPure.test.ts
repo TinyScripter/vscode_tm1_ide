@@ -3,6 +3,8 @@ import { classifyExecuteStatus } from '../../tm1Rest/executionApi';
 import { LOG_NAME_RE } from '../../commands/processEditor/asciiPreviewPure';
 import {
   buildOdbcPreviewProcess,
+  toPreviewParameters,
+  hasQueryPlaceholder,
   toPreviewWireDataSource,
   splitRejectLine,
   parseRejectRows,
@@ -24,27 +26,54 @@ describe('buildOdbcPreviewProcess', () => {
 
   it('rejects one record more than it shows, then breaks', () => {
     const p = buildOdbcPreviewProcess(WIRE, 10);
-    expect(p.Process.DataProcedure).toContain('IF( nR <= 11 );');
-    expect(p.Process.DataProcedure).toContain('IF( nR >= 11 );');
+    expect(p.Process.DataProcedure).toContain('IF( nTm1IdePreviewRow <= 11 );');
+    expect(p.Process.DataProcedure).toContain('IF( nTm1IdePreviewRow >= 11 );');
     expect(p.Process.DataProcedure).toContain('ProcessBreak;');
     expect(p.Process.DataProcedure).toContain(`ItemReject( '${PREVIEW_REJECT_REASON}' );`);
   });
 
-  // Declaring variables is what would break this: ASCIIOutput on a Numeric
-  // variable aborts the run, and the record dump needs no variables at all.
-  it('declares no variables and keeps the datasource wire shape', () => {
+  it('declares no variables by default and keeps the datasource wire shape', () => {
     const p = buildOdbcPreviewProcess(WIRE, 10);
     expect(p.Process.Variables).toEqual([]);
     expect(p.Process.DataSource).toMatchObject({ query: 'SELECT 1', userName: 'u', password: 'p', Type: 'ODBC' });
+  });
+
+  // Numeric would reject every row before the row limit applies.
+  it('declares as many String variables as the process has', () => {
+    expect(buildOdbcPreviewProcess(WIRE, 10, [], 2).Process.Variables).toEqual([
+      { Name: 'vTm1IdePreview1', Type: 'String', Position: 1, StartByte: 0, EndByte: 0 },
+      { Name: 'vTm1IdePreview2', Type: 'String', Position: 2, StartByte: 0, EndByte: 0 },
+    ]);
   });
 
   it('forces Type ODBC even if the caller passes something else', () => {
     expect(buildOdbcPreviewProcess({ ...WIRE, Type: 'ASCII' }, 5).Process.DataSource.Type).toBe('ODBC');
   });
 
+  it('carries the parameter definitions, numeric values as numbers', () => {
+    const params = toPreviewParameters([
+      { Name: 'pTxt', Type: 'String', Value: 'b', Prompt: 'x' },
+      { Name: 'pId', Type: 'Numeric', Value: '3' },
+      { Name: ' ', Type: 'String', Value: '' },
+    ]);
+    expect(params).toEqual([
+      { Name: 'pTxt', Type: 'String', Value: 'b', Prompt: 'x' },
+      { Name: 'pId', Type: 'Numeric', Value: 3, Prompt: '' },
+    ]);
+    expect(buildOdbcPreviewProcess(WIRE, 10, params).Process.Parameters).toEqual(params);
+    expect(buildOdbcPreviewProcess(WIRE, 10).Process.Parameters).toEqual([]);
+    expect(toPreviewParameters(undefined)).toEqual([]);
+  });
+
+  it('recognises a ?name? placeholder, not a lone question mark', () => {
+    expect(hasQueryPlaceholder("SELECT a FROM t WHERE x = '?pTxt?'")).toBe(true);
+    expect(hasQueryPlaceholder('SELECT a FROM t WHERE x = ? AND y = ?')).toBe(false);
+    expect(hasQueryPlaceholder('SELECT 1')).toBe(false);
+  });
+
   it('clamps the row count', () => {
-    expect(buildOdbcPreviewProcess(WIRE, 0).Process.DataProcedure).toContain('IF( nR <= 2 );');
-    expect(buildOdbcPreviewProcess(WIRE, 99999).Process.DataProcedure).toContain(`IF( nR <= ${MAX_PREVIEW_ROWS + 1} );`);
+    expect(buildOdbcPreviewProcess(WIRE, 0).Process.DataProcedure).toContain('IF( nTm1IdePreviewRow <= 2 );');
+    expect(buildOdbcPreviewProcess(WIRE, 99999).Process.DataProcedure).toContain(`IF( nTm1IdePreviewRow <= ${MAX_PREVIEW_ROWS + 1} );`);
   });
 });
 

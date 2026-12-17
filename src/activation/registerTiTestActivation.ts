@@ -9,6 +9,7 @@ import { LastRunCache } from '../commands/tiTest/types';
 import { registerTiTestCommands } from '../commands/tiTest/register';
 import { registerTiSimulateCommands } from '../commands/tiTest/simulateRegister';
 import { getActiveServerName, getAllServers, getServerConfig } from '../commands/serverManager';
+import { readNumberSetting } from '../utils/numberSetting';
 
 /**
  * Activates the TI-Test framework:
@@ -63,9 +64,9 @@ export function registerTiTestActivation(context: vscode.ExtensionContext): void
       summaryView: tiTestSummaryView,
       lastRun: tiTestLastRun,
       floatTolerance: () =>
-        vscode.workspace.getConfiguration('tm1.tests').get<number>('floatTolerance', 1e-9),
+        readNumberSetting('tm1.tests.floatTolerance'),
       maxDiffRows: () =>
-        vscode.workspace.getConfiguration('tm1.tests').get<number>('maxDiffRows', 2000),
+        readNumberSetting('tm1.tests.maxDiffRows'),
     }),
     vscode.commands.registerCommand('tm1.tiTest.createFolder', (item?: TiTestTreeItem) =>
       createTiTestFolderCommand(item, resolveTiTestRoot(), () => { void tiTestTreeProvider.refresh(); }),

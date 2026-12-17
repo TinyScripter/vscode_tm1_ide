@@ -141,15 +141,11 @@ export const WINDOW_KINDS: Record<string, WindowKind> = {
     },
     reopen: async (w, cfg) => {
       const st = w.state as CubeViewerState | undefined;
-      // Last argument: EXECUTE the expression. A restored window should
-      // show what it showed — not offer the expression in the editor and
-      // hand the work back (click test "test2view").
-      //
       // `st?.viewName` is more than decoration here: it determines the
       // panel key. Without it, two cube viewers on the same cube get the
       // same one, and the second `open` turns into a `reveal` of the
       // first — only one window opened.
-      await CubeViewerManager.open(w.target ?? '', cfg, st?.viewName, st?.isPrivate, st?.mdx, true);
+      await CubeViewerManager.open(w.target ?? '', cfg, st?.viewName, st?.isPrivate, st?.mdx);
     },
   },
 
@@ -271,7 +267,6 @@ export const WINDOW_KINDS: Record<string, WindowKind> = {
   tm1AreaDbBuilder:            { group: () => '', transient: true, label: () => '' },
   tm1CreateCube:               { group: () => '', transient: true, label: () => '' },
   tm1NewProcess:               { group: () => '', transient: true, label: () => '' },
-  tm1Params:                   { group: () => '', transient: true, label: () => '' },
   tm1ServerParams:             { group: () => '', transient: true, label: () => '' },
   tm1DatasourceConfig:         { group: () => '', transient: true, label: () => '' },
 
@@ -284,6 +279,7 @@ export const WINDOW_KINDS: Record<string, WindowKind> = {
   'tm1.valueNaming':           { group: () => '', transient: true, label: () => '' },
   'tm1.consistencyNormalizer': { group: () => '', transient: true, label: () => '' },
   'tm1.feederAudit':           { group: () => '', transient: true, label: () => '' },
+  'tm1.cubeExport':            { group: () => '', transient: true, label: () => '' },
   'tm1.lineage':               { group: () => '', transient: true, label: () => '' },
   'tm1.v12Readiness':          { group: () => '', transient: true, label: () => '' },
   tm1MessageLogStartup:        { group: () => '', transient: true, label: () => '' },

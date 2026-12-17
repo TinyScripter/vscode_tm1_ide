@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { L10nMap } from '../../webviewClient/_shared/l10n';
+import { escapeHtml as esc } from '../../utils/escapeHtml';
 
 /** Static body markup for the Cube Viewer webview. Icon URIs are injected per panel; text is pre-translated from the shared l10n map. */
 export function getCubeViewerBody(webview: vscode.Webview, extensionUri: vscode.Uri, t: L10nMap): string {
@@ -25,9 +26,9 @@ export function getCubeViewerBody(webview: vscode.Webview, extensionUri: vscode.
     <span class="action-spacer"></span>
     <span class="cell-count" id="cell-count"></span>
     <div class="numfmt-group">
-      <button id="btn-dec-sep" class="btn-secondary icon-btn toggle-btn" type="button" title="Decimal separator for display &amp; copy (point / comma)">${ic('decimal-separator')}<span class="dec-sep-state">1.0</span></button>
-      <button id="btn-dec-less" class="btn-secondary icon-btn" type="button" title="Fewer decimals">${ic('decimals-less')}</button>
-      <button id="btn-dec-more" class="btn-secondary icon-btn" type="button" title="More decimals">${ic('decimals-more')}</button>
+      <button id="btn-dec-sep" class="btn-secondary icon-btn toggle-btn" type="button" title="${esc(t.decSepTitle)}">${ic('decimal-separator')}<span class="dec-sep-state">1.0</span></button>
+      <button id="btn-dec-less" class="btn-secondary icon-btn" type="button" title="${esc(t.decLessTitle)}">${ic('decimals-less')}</button>
+      <button id="btn-dec-more" class="btn-secondary icon-btn" type="button" title="${esc(t.decMoreTitle)}">${ic('decimals-more')}</button>
       <button id="btn-dec-reset" class="btn-secondary icon-btn" type="button" hidden title="${t.fmtServer}: ${t.fmtServerTitle}" aria-label="${t.fmtServer}">${ic('reset-format')}</button>
     </div>
     <div class="suppress-group">

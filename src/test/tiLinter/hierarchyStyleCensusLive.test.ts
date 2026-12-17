@@ -32,7 +32,6 @@ describe.skipIf(!FILE || !fs.existsSync(FILE))('Falschmeldungsrisiko am echten M
     let mixed = 0, legacyOnly = 0, modernOnly = 0, clean = 0, hits = 0;
     const perProcess: Array<[string, number]> = [];
     const byName = new Map<string, number>();
-    const kinds = new Map<string, number>();
     const trigger = new Map<string, string>();
 
     for (const p of procs) {
@@ -43,7 +42,6 @@ describe.skipIf(!FILE || !fs.existsSync(FILE))('Falschmeldungsrisiko am echten M
         trigger.set(p.name, c.modernSample ?? '?');
         for (const h of c.legacy) {
           byName.set(h.name, (byName.get(h.name) ?? 0) + 1);
-          kinds.set(h.kind, (kinds.get(h.kind) ?? 0) + 1);
         }
       } else if (c.legacy.length > 0) { legacyOnly++; }
       else if (c.modernCount > 0) { modernOnly++; }
@@ -59,7 +57,6 @@ describe.skipIf(!FILE || !fs.existsSync(FILE))('Falschmeldungsrisiko am echten M
       befunde: hits,
       gemischtOhneBedrock: eigene.length,
       befundeOhneBedrock: eigene.reduce((a, [, k]) => a + k, 0),
-      arten: Object.fromEntries(kinds),
       lauteste: perProcess.slice(0, 15),
       eigeneProzesse: eigene,
       ausloeser: Object.fromEntries([...trigger].filter(([n]) => !isBedrockObject(n))),

@@ -296,3 +296,22 @@ describe('tiRewriteMapping', () => {
     });
   });
 });
+
+// Argument shapes measured on TM1 11.8 and 12 (2026-12-05). The log rows keep
+// their four columns, so recorded logs stay readable.
+describe('tiRewriteMapping — measured shapes of three view/subset calls', () => {
+  it('wraps the numeric index of ViewTitleElementSet, or the logging call does not compile', () => {
+    expect(findMapping('ViewTitleElementSet')!.buildArgs(["'c'", "'v'", "'d'", '2']))
+      .toEqual(["'c'", "'v'", "'d'", 'NumberToString(2)']);
+  });
+
+  it('logs position 0 for the three-argument ViewTitleDimensionSet', () => {
+    expect(findMapping('ViewTitleDimensionSet')!.buildArgs(["'c'", "'v'", "'d'"]))
+      .toEqual(["'c'", "'v'", "'d'", 'NumberToString(0)']);
+  });
+
+  it('puts the attribute of HierarchySubsetAttrDelete in the attribute column', () => {
+    expect(findMapping('HierarchySubsetAttrDelete')!.buildArgs(["'d'", "'h'", "'a'"]))
+      .toEqual(["'d'", "'h'", "''", "'a'"]);
+  });
+});

@@ -33,7 +33,7 @@ export async function formatElementsCommand(dimName: string, cfg: Tm1Config): Pr
       if (pick !== create) { return; }
       await writeElementFormats(cfg, dimName, {}, hierName);
     }
-    await CubeViewerManager.open(attrCubeName(dimName), cfg, undefined, undefined, formatElementsMdx(dimName, hierName), true);
+    await CubeViewerManager.open(attrCubeName(dimName), cfg, undefined, undefined, formatElementsMdx(dimName, hierName));
   } catch (err) {
     vscode.window.showErrorMessage(vscode.l10n.t('TM1: Format elements failed: {0}', errMsg(err)));
   }

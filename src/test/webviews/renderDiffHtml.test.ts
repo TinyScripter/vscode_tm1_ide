@@ -298,3 +298,16 @@ describe('renderDiffHtml — capped diff (tm1.tests.maxDiffRows)', () => {
     expect(renderDiffHtml(baseInput({ diff }))).toContain('1 more rows not shown.');
   });
 });
+
+describe('renderDiffHtml — simulator warnings (git-F5 C)', () => {
+  it('lists the warnings above the diffs, escaped', () => {
+    const html = renderDiffHtml(baseInput({ warnings: ["DIMIX: dimension '<d>' has no fixture data"] }));
+    expect(html).toContain('Simulator warnings');
+    expect(html).toContain('&lt;d&gt;');
+    expect(html.indexOf('Simulator warnings')).toBeLessThan(html.indexOf('Cells'));
+  });
+
+  it('renders no warning section without warnings', () => {
+    expect(renderDiffHtml(baseInput())).not.toContain('Simulator warnings');
+  });
+});

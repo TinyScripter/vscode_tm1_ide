@@ -199,7 +199,7 @@
       "consolidatedavg",
       {
         "name": "ConsolidatedAvg",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": "__INFINITY__",
         "params": [
           {
@@ -226,7 +226,7 @@
       "consolidatedcount",
       {
         "name": "ConsolidatedCount",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": "__INFINITY__",
         "params": [
           {
@@ -284,7 +284,7 @@
       "consolidatedmax",
       {
         "name": "ConsolidatedMax",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": "__INFINITY__",
         "params": [
           {
@@ -311,7 +311,7 @@
       "consolidatedmin",
       {
         "name": "ConsolidatedMin",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": "__INFINITY__",
         "params": [
           {
@@ -486,7 +486,7 @@
       {
         "name": "ElementNext",
         "minParams": 3,
-        "maxParams": 3,
+        "maxParams": 4,
         "params": [
           {
             "name": "Dimension",

@@ -71,6 +71,12 @@ export function parseODataValue<T>(body: string): T[] {
  * Generic safe parse for non-envelope shapes (e.g. single-object responses).
  * Returns `fallback` on parse failure.
  */
+/** `@odata.etag` of a JSON entity body, if it carries one. */
+export function etagOf(body: string): string | undefined {
+  const tag = parseJsonSafe<{ '@odata.etag'?: unknown }>(body, {})['@odata.etag'];
+  return typeof tag === 'string' ? tag : undefined;
+}
+
 export function parseJsonSafe<T>(body: string, fallback: T): T {
   try {
     return JSON.parse(body) as T;

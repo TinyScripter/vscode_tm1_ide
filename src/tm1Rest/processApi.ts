@@ -1,9 +1,13 @@
 import { apiRequest, assertOk } from './client';
 import type { Tm1Config, TiSections, DataSource, ProcessParameter, ProcessVariable } from './transport/types';
-import { parseODataValueBody, parseJsonSafe, parseBody } from './parseRest';
+import { parseODataValueBody, parseJsonSafe, parseBody, etagOf } from './parseRest';
 import { encodeODataKey } from '../utils/odataKey';
-import { isOk } from './httpError';
+import { isOk, Tm1HttpError } from './httpError';
 import { splitVariableColumns } from '../utils/processVariablesUi';
+import { buildNameFilters } from './elementQuery';
+import { paramWireValue } from './processParamValue';
+import { ERR_CONTEXT } from '../utils/errContext';
+import { batchRequests, batchError } from './batch';
 
 /**
  * Every property of a process, named one by one.
@@ -47,6 +51,8 @@ export interface ListProcessOptions {
   orderby?: string;
   /** $expand clause (without prefix). */
   expand?: string;
+  /** $filter clause (without prefix); URL-encoded here. */
+  filter?: string;
 }
 
 function buildQuery(opts: ListProcessOptions = {}): string {
@@ -55,6 +61,7 @@ function buildQuery(opts: ListProcessOptions = {}): string {
   if (opts.top != null) { parts.push(`$top=${opts.top}`); }
   if (opts.orderby) { parts.push(`$orderby=${opts.orderby}`); }
   if (opts.expand) { parts.push(`$expand=${opts.expand}`); }
+  if (opts.filter) { parts.push(`$filter=${encodeURIComponent(opts.filter)}`); }
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
@@ -83,6 +90,24 @@ export async function getProcess(
   assertOk(res);
   // Strict: copy/deploy write this payload back, and `{}` would be an empty process.
   return parseBody<Record<string, unknown>>(res);
+}
+
+/**
+ * Several processes in one `$filter=Name eq … or …` request (chunks keep the
+ * URL short), keyed by the server's name. Only the first page of each answer is
+ * read, so a missing name is not proof of absence: callers fall back to
+ * `getProcess`. A failed request throws like `getProcess`.
+ */
+export async function getProcessesFull(
+  cfg: Tm1Config, names: readonly string[], timeoutMs?: number,
+): Promise<Map<string, Record<string, unknown>>> {
+  const out = new Map<string, Record<string, unknown>>();
+  for (const filter of buildNameFilters(names, 20)) {
+    for (const p of await listProcesses(cfg, { select: PROCESS_FULL_SELECT, filter }, timeoutMs)) {
+      out.set(p.Name, p as unknown as Record<string, unknown>);
+    }
+  }
+  return out;
 }
 
 /** GET /Processes('<name>')?$select=Parameters — just the parameter list. */
@@ -116,7 +141,7 @@ export async function updateProcess(
   cfg: Tm1Config,
   name: string,
   body: Record<string, any> | string,
-  errorMsg = 'Process could not be saved',
+  errorMsg: string = ERR_CONTEXT.processSave,
 ): Promise<void> {
   const enc = encodeODataKey(name);
   const payload = typeof body === 'string' ? body : JSON.stringify(body);
@@ -145,13 +170,57 @@ export async function upsertProcess(
 ): Promise<string | undefined> {
   const res = await apiRequest('PATCH', `Processes('${encodeODataKey(name)}')`, JSON.stringify(payload),
     undefined, cfg, ifMatch ? { 'If-Match': ifMatch } : undefined);
-  if (res.statusCode !== 404) {
-    assertOk(res, 'Process could not be saved');
+  // A stale ETag answers 412, and so does a process deleted meanwhile (11.8).
+  // Only the second may be created again.
+  const gone = res.statusCode === 404
+    || (res.statusCode === 412 && ifMatch !== undefined && !(await processExists(cfg, name)));
+  if (!gone) {
+    if (res.statusCode === 403 || res.statusCode === 401) {
+      throw new Tm1HttpError(`Access denied (${res.statusCode}): TM1 user has no write permission on "${name}".`, res.statusCode);
+    }
+    assertOk(res, ERR_CONTEXT.processSave);
     return etagOf(res.body);
   }
   const created = await apiRequest('POST', 'Processes', JSON.stringify({ Name: name, ...payload }), undefined, cfg);
-  assertOk(created, 'Process could not be created');
+  assertOk(created, ERR_CONTEXT.processCreate);
   return etagOf(created.body);
+}
+
+/**
+ * {@link upsertProcess} for many processes in two `$batch` round trips per
+ * chunk (PATCH all, then POST the ones that answered 404), without `ifMatch`.
+ * Returns, per entry, the error its lone write would have thrown.
+ */
+export async function upsertProcesses(
+  cfg: Tm1Config, entries: ReadonlyArray<{ name: string; payload: Record<string, unknown> }>,
+): Promise<Array<Error | undefined>> {
+  const patched = await batchRequests(cfg, entries.map(e => (
+    { method: 'PATCH' as const, url: `Processes('${encodeODataKey(e.name)}')`, body: e.payload })));
+  const missing = entries.flatMap((e, i) => (patched[i].statusCode === 404 ? [i] : []));
+  const created = await batchRequests(cfg, missing.map(i => (
+    { method: 'POST' as const, url: 'Processes', body: { Name: entries[i].name, ...entries[i].payload } })));
+  const errors = patched.map(r => batchError(r, ERR_CONTEXT.processSave));
+  missing.forEach((i, k) => { errors[i] = batchError(created[k], ERR_CONTEXT.processCreate); });
+  return errors;
+}
+
+/** {@link deleteProcess} for many processes over `$batch`; per name, the error or undefined. */
+export async function deleteProcesses(
+  cfg: Tm1Config, names: readonly string[], onProgress?: (done: number) => void,
+): Promise<Array<Error | undefined>> {
+  const res = await batchRequests(cfg, names.map(n => ({ method: 'DELETE' as const, url: `Processes('${encodeODataKey(n)}')` })), onProgress);
+  return res.map(r => batchError(r, ERR_CONTEXT.processDelete));
+}
+
+/**
+ * Does a process with this name exist? TM1 resolves the key case-insensitively,
+ * so `newprocess` finds `NewProcess`. 404 = no; any other failure throws.
+ */
+export async function processExists(cfg: Tm1Config, name: string): Promise<boolean> {
+  const res = await apiRequest('GET', `Processes('${encodeODataKey(name)}')?$select=Name`, undefined, undefined, cfg);
+  if (res.statusCode === 404) { return false; }
+  assertOk(res, ERR_CONTEXT.processLookup);
+  return true;
 }
 
 /** ETag of the process as it is on the server now; `undefined` when unknown. */
@@ -160,26 +229,18 @@ export async function fetchProcessEtag(cfg: Tm1Config, name: string): Promise<st
   return isOk(res) ? etagOf(res.body) : undefined;
 }
 
-function etagOf(body: string): string | undefined {
-  const tag = parseJsonSafe<{ '@odata.etag'?: unknown }>(body, {})['@odata.etag'];
-  return typeof tag === 'string' ? tag : undefined;
-}
-
 /** DELETE /Processes('<name>'). */
 export async function deleteProcess(
   cfg: Tm1Config,
   name: string,
-  errorMsg = 'Process could not be deleted',
+  errorMsg: string = ERR_CONTEXT.processDelete,
 ): Promise<void> {
   const enc = encodeODataKey(name);
   const res = await apiRequest('DELETE', `Processes('${enc}')`, undefined, undefined, cfg);
   assertOk(res, errorMsg);
 }
 
-/**
- * Upsert a process: GET to detect existence, then PATCH (200) or POST (404).
- * Throws with a friendly Auth-message on 401/403.
- */
+/** Builds the payload from editor parts and writes it with {@link upsertProcess}. */
 export async function deployProcess(
   processName: string,
   sections: TiSections,
@@ -195,12 +256,13 @@ export async function deployProcess(
    * hands it over. Undefined = "don't touch".
    */
   uiData?: string,
-): Promise<void> {
-  const cfg = config;
-
-  const enc = encodeODataKey(processName);
-  const path = `Processes('${enc}')`;
-
+  /**
+   * ETag of the version the caller started from. A process changed meanwhile
+   * answers 412 and stays untouched (11.8 and v12, 2026-12-11). Without it
+   * the PATCH overwrites whatever the server holds.
+   */
+  ifMatch?: string,
+): Promise<string | undefined> {
   const payload: Record<string, unknown> = {
     PrologProcedure:   sections.prolog,
     MetadataProcedure: sections.metadata,
@@ -215,7 +277,7 @@ export async function deployProcess(
   // the property on an empty array made the second case unreachable: TM1 kept the
   // old parameters while the editor cleared its own state and reported "saved".
   if (parameters !== undefined) {
-    payload.Parameters = parameters;
+    payload.Parameters = parameters.map(p => ({ ...p, Value: paramWireValue(p.Type, p.Value) }));
   }
   // Always send Variables — empty array clears old variables when switching to None.
   // VariablesUIData travels WITH it, never on its own: TM1 keeps the two lists
@@ -233,22 +295,7 @@ export async function deployProcess(
     payload.UIData = uiData;
   }
 
-  const checkRes = await apiRequest('GET', path, undefined, undefined, cfg);
-
-  if (checkRes.statusCode === 200) {
-    const patchRes = await apiRequest('PATCH', path, JSON.stringify(payload), undefined, cfg);
-    if (patchRes.statusCode === 403 || patchRes.statusCode === 401) {
-      throw new Error(`Access denied (${patchRes.statusCode}): TM1 user has no write permission on "${processName}".`);
-    }
-    assertOk(patchRes, 'PATCH failed');
-  } else if (checkRes.statusCode === 404) {
-    const postRes = await apiRequest('POST', 'Processes', JSON.stringify({ Name: processName, ...payload }), undefined, cfg);
-    assertOk(postRes, 'POST failed');
-  } else if (checkRes.statusCode === 403 || checkRes.statusCode === 401) {
-    throw new Error(`Access denied (${checkRes.statusCode}): TM1 user cannot read "${processName}".`);
-  } else {
-    throw new Error(`Unexpected status while checking the process (${checkRes.statusCode}): ${checkRes.body}`);
-  }
+  return upsertProcess(config, processName, payload, ifMatch);
 }
 
 /**

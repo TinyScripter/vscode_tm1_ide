@@ -66,12 +66,16 @@ describe('validateElementName', () => {
     expect(validateElementName('   ')).toBe('empty');
     expect(validateElementName('\t\n')).toBe('empty');
   });
-  it('returns "invalid-char" for quotes/brackets/control', () => {
-    expect(validateElementName("a'b")).toBe('invalid-char');
-    expect(validateElementName('a[b')).toBe('invalid-char');
-    expect(validateElementName('a]b')).toBe('invalid-char');
+  it('returns "invalid-char" for what IBM forbids: ^, leading + or -, control characters', () => {
+    expect(validateElementName('a^b')).toBe('invalid-char');
+    expect(validateElementName('+a')).toBe('invalid-char');
+    expect(validateElementName(' -a')).toBe('invalid-char');
     expect(validateElementName('a\x00b')).toBe('invalid-char');
     expect(validateElementName('a\tb')).toBe('invalid-char');
+  });
+  it("accepts ' [ ] and a + or - inside the name (IBM: only to avoid)", () => {
+    expect(validateElementName("a'b[c]")).toBeNull();
+    expect(validateElementName('a+b-c')).toBeNull();
   });
 });
 
@@ -141,12 +145,12 @@ describe('parseBulkInput', () => {
   });
   it('classifies each line', () => {
     const existing = new Set(['existing']);
-    const text = 'NewOne\nNewTwo\nExisting\nDup\nDup\nbad[name\n  \n';
+    const text = 'NewOne\nNewTwo\nExisting\nDup\nDup\nbad^name\n  \n';
     const out = parseBulkInput(text, existing);
     expect(out.valid).toEqual(['NewOne', 'NewTwo', 'Dup']);
     expect(out.alreadyExists).toEqual(['Existing']);
     expect(out.duplicateFile).toEqual(['Dup']);
-    expect(out.invalid).toEqual(['bad[name']);
+    expect(out.invalid).toEqual(['bad^name']);
   });
   it('case-insensitive duplicate detection within input', () => {
     const out = parseBulkInput('A\na', new Set());
@@ -186,7 +190,7 @@ describe('validateDimensionState', () => {
     expect(errors).toContain('emptyElementName');
   });
   it('reports invalid characters', () => {
-    const errors = validateDimensionState([{ name: "bad'name" }], []);
+    const errors = validateDimensionState([{ name: 'bad^name' }], []);
     expect(errors.some((e) => e.includes('invalidCharsValue'))).toBe(true);
   });
   it('reports cycle', () => {

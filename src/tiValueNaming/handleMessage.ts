@@ -2,7 +2,7 @@ import type { Tm1Config } from '../tm1Rest/transport/types';
 import type { HandlerReply, WebviewToHost } from './protocol';
 import type { UnitKey } from '../tiConsistency/types';
 import type { ConsistencyApplyReport } from '../tiConsistency/apply';
-import { fetchConsistencyCorpus } from '../tiConsistency/corpus';
+import { fetchConsistencyCorpus, fetchProcessNames } from '../tiConsistency/corpus';
 import { filterProcessNames } from '../tiConsistency/filter';
 import { applyConsistencyEdits } from '../tiConsistency/apply';
 import { scanValueGroups } from './scan';
@@ -12,7 +12,7 @@ import { planSplit } from '../tiLiveRange/plan';
 import { compileExcludes, applyExclusions } from './excludeFilter';
 
 export type RouteOpen = { route: 'open'; objectName: string; unit: UnitKey; line: number };
-export interface MsgCtx { fetch?: typeof fetchConsistencyCorpus; excludes?: string[]; }
+export interface MsgCtx { fetch?: typeof fetchConsistencyCorpus; listNames?: typeof fetchProcessNames; excludes?: string[]; }
 
 export async function handleValueNamingMessage(
   msg: WebviewToHost, cfg: Tm1Config, ctx: MsgCtx = {},
@@ -20,8 +20,8 @@ export async function handleValueNamingMessage(
   const fetch = ctx.fetch ?? fetchConsistencyCorpus;
   if (msg.type === 'open') { return { route: 'open', objectName: msg.objectName, unit: msg.unit, line: msg.line }; }
   if (msg.type === 'listProcesses') {
-    const { processes } = await fetch(cfg);
-    return { type: 'processList', names: filterProcessNames(processes.map(p => p.name), msg.filter) };
+    const names = await (ctx.listNames ?? fetchProcessNames)(cfg);
+    return { type: 'processList', names: filterProcessNames(names, msg.filter) };
   }
   if (msg.type === 'scan') {
     const { processes, unreadable } = await fetch(cfg);

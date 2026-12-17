@@ -52,3 +52,15 @@ describe('processTemplateIo', () => {
     expect(out[0].name).toBe('OK');
   });
 });
+
+describe('server scope through export/import (E2E editor-F3)', () => {
+  it('keeps the servers filter on a round trip', () => {
+    const out = parseBundle(serializeBundle([{ ...tpl, servers: 'e2e;other' }]));
+    expect(out[0].servers).toBe('e2e;other');
+  });
+
+  it('an old bundle without the field stays unscoped', () => {
+    const out = parseBundle(JSON.stringify([{ name: 'Old', description: '', source: tpl.source }]));
+    expect(out[0].servers).toBeUndefined();
+  });
+});

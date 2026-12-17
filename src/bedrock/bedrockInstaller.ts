@@ -1,9 +1,12 @@
 import type { Tm1Config } from '../tm1Rest/transport/types';
 import type { BedrockManifestEntry } from './bedrockManifest';
-import { errMsg } from '../utils/errMsg';
+import { errMsg, isPermissionError } from '../utils/errMsg';
+import { BATCH_CHUNK } from '../tm1Rest/batch';
 
 export interface InstallProgress {
   done: number;
+  /** Processes written since the previous report (one `$batch` chunk). */
+  step: number;
   total: number;
   current: string;
 }
@@ -13,7 +16,10 @@ export interface InstallResult {
   failed: Array<{ name: string; error: string }>;
 }
 
-export type ProcessDeployer = (cfg: Tm1Config, name: string, payload: Record<string, any>) => Promise<void>;
+/** Writes a slice of processes; per entry, the error or undefined. */
+export type ProcessDeployer = (
+  cfg: Tm1Config, entries: ReadonlyArray<{ name: string; payload: Record<string, any> }>,
+) => Promise<Array<Error | undefined>>;
 
 export async function installBedrockManifest(
   cfg: Tm1Config,
@@ -23,15 +29,17 @@ export async function installBedrockManifest(
 ): Promise<InstallResult> {
   const failed: Array<{ name: string; error: string }> = [];
   let installed = 0;
-  for (let i = 0; i < manifest.length; i++) {
-    const entry = manifest[i];
-    try {
-      await deploy(cfg, entry.name, entry.payload);
-      installed++;
-    } catch (err) {
+  for (let i = 0; i < manifest.length; i += BATCH_CHUNK) {
+    const slice = manifest.slice(i, i + BATCH_CHUNK);
+    const errors = await deploy(cfg, slice);
+    slice.forEach((entry, k) => {
+      const err = errors[k];
+      if (err === undefined) { installed++; return; }
+      // A missing right fails every process the same way: stop at the first.
+      if (isPermissionError(err)) { throw err; }
       failed.push({ name: entry.name, error: errMsg(err) });
-    }
-    onProgress({ done: i + 1, total: manifest.length, current: entry.name });
+    });
+    onProgress({ done: i + slice.length, step: slice.length, total: manifest.length, current: slice[slice.length - 1].name });
   }
   return { installed, failed };
 }

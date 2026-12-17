@@ -138,7 +138,7 @@ export function onDebugMessage(msg: DebugHostMessage): void {
     case 'debugSessionEnded':
       state.mode = 'edit';
       state.variables = [];
-      state.lastEndStatus = msg.status ? String(msg.status) : 'Beendet';
+      state.lastEndStatus = msg.status ? String(msg.status) : L.debugFinished;
       state.lastEndError = msg.errorMessage ? String(msg.errorMessage) : null;
       state.note = null;
       resetDebugVarsDiff();

@@ -25,7 +25,7 @@ import {
   startView, removeMarked, setBase, onViewRows, _resetViewPathForTest,
 } from '../webviewClient/dimensionBrowser/viewPath';
 import { toggleMark, markCount, _resetMarksForTest } from '../webviewClient/dimensionBrowser/viewMarks';
-import { keepMarked } from '../webviewClient/dimensionBrowser/viewLayers';
+import { keepMarked, setEmptyBase, previewLayer } from '../webviewClient/dimensionBrowser/viewLayers';
 
 describe('keep and remove as layers', () => {
   it('remove becomes EXCEPT with ALL', () => {
@@ -230,5 +230,47 @@ describe('set layer: keepMarked/removeMarked drive startView end-to-end', () => 
     // The trail has only the base, no chip — the stack fell away with the
     // base switch, not merely the mark.
     expect(elements['vw-trail'].innerHTML).not.toContain('vw-trail-chip');
+  });
+
+  // Review F78: with a search preview the visible rows are only the hits. Marking
+  // all of them must not empty the base, or the hidden rest is lost with it.
+  const answerLast = (names: string[]): void => {
+    const last = rowPosted()[rowPosted().length - 1];
+    onViewRows({
+      type: 'viewRows', requestId: last.requestId!, dimName: 'aa', hierName: 'aa', ok: true,
+      rows: names.map((n) => ({ name: n, caption: n, type: 'N', level: 0, parent: null, drilled: false, ancestors: [] })), hasMore: false,
+    } as never);
+  };
+  it('removing every hit of a search preview stays a layer', () => {
+    startView('aa', 'aa', (m) => posted.push(m as never));
+    previewLayer({ kind: 'pattern', pattern: '*a*' });
+    answerLast(['a']);
+    toggleMark('a');
+    removeMarked();
+    const mdx = rowPosted()[rowPosted().length - 1].mdx!;
+    expect(mdx).toContain('EXCEPT');
+    expect(mdx).toContain('[aa].[aa].[a]');
+  });
+  it('removing every row without a preview empties the base at once', () => {
+    startView('aa', 'aa', (m) => posted.push(m as never));
+    answerLast(['a', 'b']);
+    toggleMark('a');
+    toggleMark('b');
+    removeMarked();
+    const mdx = rowPosted()[rowPosted().length - 1].mdx!;
+    expect(mdx).not.toContain('EXCEPT');
+    expect(mdx).toContain('{}');
+  });
+
+  // `{}` is the empty set on 11.8 and 12.5 (measured 2026-12-14); a paste onto it is a plain list.
+  it('setEmptyBase asks for the empty set literal and drops the mark', () => {
+    startView('aa', 'aa', (m) => posted.push(m as never));
+    toggleMark('a');
+    setEmptyBase();
+    expect(markCount()).toBe(0);
+    const fired = rowPosted();
+    expect(fired[fired.length - 1].mdx).toContain('{}');
+    expect(storedMdx(pushIntent({ base: { kind: 'explicit', names: [] }, intents: [] }, { kind: 'add', names: ['a'] }), 'aa', 'aa'))
+      .toBe('{[aa].[aa].[a]}');
   });
 });

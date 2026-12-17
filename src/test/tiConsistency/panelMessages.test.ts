@@ -5,13 +5,15 @@ const cfg = { serverUrl: 'http://x' } as any;
 const procs = [{ name: 'A', units: [{ key: 'prolog', text: 'sDim=1;' }], params: [], datasourceVars: [], rawParams: [], rawVariables: [] }];
 
 function ctx(overrides = {}) {
-  return { fetch: vi.fn().mockResolvedValue({ processes: procs, unreadable: [] }), ...overrides } as any;
+  return { fetch: vi.fn().mockResolvedValue({ processes: procs, unreadable: [] }), listNames: vi.fn().mockResolvedValue(procs.map(p => p.name)), ...overrides } as any;
 }
 
 describe('handleConsistencyMessage', () => {
   it('listProcesses returns filtered names', async () => {
-    const out = await handleConsistencyMessage({ type: 'listProcesses', filter: { prefix: [], suffix: [], contains: [] } }, cfg, ctx());
+    const c = ctx();
+    const out = await handleConsistencyMessage({ type: 'listProcesses', filter: { prefix: [], suffix: [], contains: [] } }, cfg, c);
     expect(out).toEqual({ type: 'processList', names: ['A'] });
+    expect(c.fetch).not.toHaveBeenCalled(); // names only, not the code corpus
   });
   it('scan returns groups for selected processes', async () => {
     const out: any = await handleConsistencyMessage(

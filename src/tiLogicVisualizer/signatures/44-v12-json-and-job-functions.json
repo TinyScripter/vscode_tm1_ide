@@ -18,10 +18,10 @@
       {
         "name": "JsonToString",
         "minParams": 1,
-        "maxParams": 2,
+        "maxParams": 4,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "Pointer", "type": "string" }
+          { "name": "Pointer", "type": "any" }
         ],
         "returnType": "string",
         "description": "Liefert den Textwert eines JSON-Werts, ohne die JSON-Anführungszeichen. Mit JSON-Pointer greift es direkt in die Struktur.",
@@ -33,10 +33,10 @@
       {
         "name": "JsonGet",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 4,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "Pointer", "type": "string" }
+          { "name": "Pointer", "type": "any" }
         ],
         "returnType": "string",
         "description": "Liefert den Teilbaum an der JSON-Pointer-Stelle, wieder als JSON.",
@@ -48,7 +48,7 @@
       {
         "name": "JsonGetKey",
         "minParams": 2,
-        "maxParams": 2,
+        "maxParams": 3,
         "params": [
           { "name": "Json", "type": "string" },
           { "name": "Index", "type": "any" }
@@ -66,7 +66,7 @@
         "maxParams": 2,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "Pointer", "type": "string" }
+          { "name": "Pointer", "type": "any" }
         ],
         "returnType": "string",
         "description": "Liefert die Art des Werts als Text ('object', 'array', 'string', 'number', 'boolean', 'null').",
@@ -96,8 +96,8 @@
         "maxParams": 3,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "Pointer", "type": "string" },
-          { "name": "Value", "type": "string" }
+          { "name": "Pointer", "type": "any" },
+          { "name": "Value", "type": "any" }
         ],
         "returnType": "string",
         "description": "Fügt einen Wert an der Pointer-Stelle ein und liefert das geänderte JSON zurück. Das Original bleibt unverändert.",
@@ -112,8 +112,8 @@
         "maxParams": 3,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "Pointer", "type": "string" },
-          { "name": "Value", "type": "string" }
+          { "name": "Pointer", "type": "any" },
+          { "name": "Value", "type": "any" }
         ],
         "returnType": "string",
         "description": "Ersetzt den Wert an der Pointer-Stelle und liefert das geänderte JSON zurück.",
@@ -143,8 +143,8 @@
         "maxParams": 3,
         "params": [
           { "name": "Json", "type": "string" },
-          { "name": "FromPointer", "type": "string" },
-          { "name": "ToPointer", "type": "string" }
+          { "name": "FromPointer", "type": "any" },
+          { "name": "ToPointer", "type": "any" }
         ],
         "returnType": "string",
         "description": "Verschiebt einen Teilbaum von einer Pointer-Stelle an eine andere.",

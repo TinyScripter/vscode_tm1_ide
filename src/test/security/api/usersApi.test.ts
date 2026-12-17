@@ -48,6 +48,15 @@ describe('usersApi', () => {
     expect(body['Groups@odata.bind']).toBeUndefined();
   });
 
+  // TM1 ignores Type on POST; the type comes from the built-in group (measured 2026-12-16).
+  it('createUser adds the group that makes the chosen type, once', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(noContent);
+    await createUser(cfg, { name: 'a', type: 'Admin', password: 'longenough', groups: ['Sales'] });
+    await createUser(cfg, { name: 'd', type: 'DataAdmin', password: 'longenough', groups: ['dataadmin'] });
+    const binds = vi.mocked(apiRequest).mock.calls.map(c => JSON.parse(c[2] as string)['Groups@odata.bind']);
+    expect(binds).toEqual([["Groups('Sales')", "Groups('ADMIN')"], ["Groups('dataadmin')"]]);
+  });
+
   it('createUser → 409 throws', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ statusCode: 409, body: '{"error":{"message":"exists"}}' });
     await expect(createUser(cfg, { name: 'u', type: 'User', password: 'longenough', groups: [] }))

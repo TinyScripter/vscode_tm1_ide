@@ -5,6 +5,7 @@
  */
 
 import { state, vscode } from './state';
+import { forbiddenNameChar } from '../../utils/objectNamePure';
 import { escapeHtml, updateDirty } from './helpers';
 import { askConfirm, askInput, showError, showInfo } from './modals';
 import { renderTree, removeOccurrence, orderedVisibleOccKeys } from './tree';
@@ -68,7 +69,7 @@ export function initDomHandlers(): void {
     if (!r) return;
     const trimmed = (r.name || '').trim();
     if (!trimmed) return;
-    if (/['[\]\x00-\x1f]/.test(trimmed)) { showError(L.invalidChars); return; }
+    if (forbiddenNameChar(trimmed) !== undefined || /[\x00-\x1f]/.test(trimmed)) { showError(L.invalidChars); return; }
     if (state.data.hierarchies.includes(trimmed)) { showError(fmt(L, 'hierAlreadyExists', trimmed)); return; }
     state.data.hierarchies.push(trimmed);
     state.data.dirty = true;
@@ -160,7 +161,7 @@ export function initDomHandlers(): void {
     const rawName = nameInp.value;
     const name = (rawName || '').trim();
     const type = typeSel.value as 'Numeric' | 'String' | 'Alias';
-    if (!name) return;
+    if (!name) { showError(L.nameMustNotBeEmpty); nameInp.focus(); return; }
     if (/['[\]\x00-\x1f]/.test(name)) { showError(L.invalidCharsAttr); return; }
     const lower = name.toLowerCase();
     const existing = (data.attrDefs || []).find((d) => d.name.toLowerCase() === lower);

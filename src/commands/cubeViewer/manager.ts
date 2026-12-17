@@ -1,5 +1,6 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { detachToNewWindow } from '../../webviews/detachPanel';
 import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import { runWithAbortSignal } from '../../tm1Rest/transport/abortScope';
 import * as vscode from 'vscode';
@@ -8,7 +9,7 @@ import { identityTag } from '../../tm1Rest/transport/session';
 import { deleteView } from '../../tm1Rest/cubeApi';
 import { logBestEffort } from '../../providers/bestEffortLog';
 import type { HostToWebview, WebviewToHost } from '../../webviewClient/cubeViewerMonaco/protocol';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { getCubeViewerHtml } from './cubeViewerWebview';
 import { _activeInlineMdx, _dimSelections, _panels, _tempViews, clearRefreshState, cubeViewerTitle, post } from './state';
 import { dropPanelCellset } from './cellsetState';
@@ -30,13 +31,8 @@ export class CubeViewerManager {
     CubeViewerManager._extensionUri = extensionUri;
   }
 
-  /**
-   * `initialMdxRun` distinguishes the two meanings of `initialMdx`:
-   * `newMdxViewCommand` passes in a TEMPLATE (that belongs in the MDX
-   * window), restoring a workbench passes in the last-shown STATE (that
-   * belongs executed). The default stays the old one.
-   */
-  static async open(cubeName: string, config: Tm1Config, existingViewName?: string, existingViewIsPrivate?: boolean, initialMdx?: string, initialMdxRun?: boolean): Promise<void> {
+  /** `initialMdx` is executed on open (the state a restored window last showed). */
+  static async open(cubeName: string, config: Tm1Config, existingViewName?: string, existingViewIsPrivate?: boolean, initialMdx?: string): Promise<void> {
     if (!CubeViewerManager._extensionUri) {
       throw new Error('CubeViewerManager.initialize() must be called before open()');
     }
@@ -57,7 +53,7 @@ export class CubeViewerManager {
     // A new viewer reads picklists fresh: an attribute added since the last open was invisible until reconnect.
     disposePicklistStateForServer(serverKey);
 
-    const title = cubeViewerTitle(formatServerLabel(config?.serverUrl, getServerNameByUrl), cubeName, existingViewName);
+    const title = cubeViewerTitle(formatServerLabel(config), cubeName, existingViewName);
     const panel = vscode.window.createWebviewPanel(
       'tm1CubeViewer', title,
       // Symbolic column: the viewer opens in the currently active group and
@@ -74,6 +70,7 @@ export class CubeViewerManager {
     );
     setPanelIcon(panel, 'tm1CubeViewer');
     muteWebviewOnDispose(panel);
+    detachToNewWindow(panel);
     _panels.set(panelKey, panel);
     registerWindow({
       kind: 'tm1CubeViewer', rawKey: panelKey, panel,
@@ -193,7 +190,6 @@ export class CubeViewerManager {
           isMdx,
           mdx: viewMdx ?? null,
           initialMdx: initialMdx ?? null,
-          initialMdxRun: initialMdxRun === true,
           titleSubsets: titleSubsets ?? null,
           dimAliases,
         };

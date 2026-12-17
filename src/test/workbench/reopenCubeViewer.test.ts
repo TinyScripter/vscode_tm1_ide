@@ -41,13 +41,6 @@ describe('tm1CubeViewer.reopen', () => {
     expect(mdx).toBe('SELECT 1');
   });
 
-  it('requests EXECUTING the expression, not editing it', () => {
-    void WINDOW_KINDS.tm1CubeViewer.reopen!(
-      { kind: 'tm1CubeViewer', target: 'C', state: { mdx: 'SELECT 1' } }, CFG, RCTX,
-    );
-    expect(open.mock.calls[0][5]).toBe(true);
-  });
-
   it('distinguishes two windows on the same cube', async () => {
     // The core of the bug: with the same cube AND a missing view name both
     // build the same key. With a view name there are two.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffLines, applyHunks, hunksToEdits, type TextEditOp } from '../webviewClient/processEditorMonaco/lineDiff';
+import { diffLines, applyHunks, hunksToEdits, type TextEditOp } from '../webviewClient/_shared/lineDiff';
 
 /** Simulate Monaco range edits on plain text to verify hunksToEdits end-to-end. */
 function applyEdits(text: string, edits: TextEditOp[]): string {

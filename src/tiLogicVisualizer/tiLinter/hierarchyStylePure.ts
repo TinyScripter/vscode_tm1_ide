@@ -14,17 +14,11 @@
  * class of error, not the dimension form itself. A process entirely without
  * hierarchy form stays silent — that is why the rule can be on by default.
  *
- * Two manifestations of the same thing:
- *
- * - `legacy-name`: a name that CANNOT take a hierarchy at all
- *   (`DIMSIZ`, `DimensionElementExists`, `SubsetCreate`, `ElementSecurityGet`).
- *   The hierarchy version is named differently.
- * - `missing-hierarchy-arg`: a long form that could take a hierarchy
- *   but is called without it (`ElementIndex(dim, elem)` instead of
- *   `ElementIndex(dim, hier, elem)`). Same name, omitted argument.
- *   Without this second case the rule missed the most common real mixture:
- *   a process that consistently uses the long form and forgets the
- *   hierarchy argument in one place.
+ * Reported are the names that CANNOT take a hierarchy at all (`DIMSIZ`,
+ * `DimensionElementExists`, `SubsetCreate`, `ElementSecurityGet`); the
+ * hierarchy version is named differently. The long forms (`ElementIndex`, …)
+ * have no short call: `ElementIndex(dim, elem)` does not compile on 11.8 or 12
+ * (compile probe 2026-12-05) and is a `wrong-arg-count` error, not a style hit.
  *
  * The pair table is maintained by hand, not derived from the names. A
  * mechanical match (cut off `Hierarchy` and look up) yields 52
@@ -39,8 +33,6 @@
  *
  * Pure text scan as in the version comparison (`versionCompatPure.ts`): this way
  * the check also applies in a section whose AST is stuck on a parse error.
- * The arity for `missing-hierarchy-arg` comes from `KNOWN_SIGNATURES`,
- * not from a second list in the header.
  *
  * Two things do NOT count as evidence of hierarchy awareness, both measured on
  * the real model (2026-09-01, 332 processes): a hierarchy argument
@@ -59,8 +51,6 @@ import { isStringLiteral } from './helpers/expressions';
 import { stringLiteralInner, tiTokensMatch } from './helpers/calls';
 import { stripNonCode } from './versionCompatPure';
 
-export type HierarchyStyleKind = 'legacy-name' | 'missing-hierarchy-arg';
-
 export interface HierarchyStyleHit {
   /** 0-based, like the line counting of vscode.Range. */
   line: number;
@@ -68,9 +58,8 @@ export interface HierarchyStyleHit {
   endCol: number;
   /** Name in the spelling of the signature, not that of the source text. */
   name: string;
-  /** Hierarchy-aware successor. For `missing-hierarchy-arg` the same name. */
+  /** Hierarchy-aware successor. */
   modern: string;
-  kind: HierarchyStyleKind;
 }
 
 export interface HierarchyStyleCensus {
@@ -161,44 +150,16 @@ export const HIERARCHY_PAIRS: ReadonlyArray<readonly [legacy: string, modern: st
   ['ElementSecurityPut', 'HierarchyElementSecurityPut'],
 ];
 
-/**
- * Long forms in which the second argument is the hierarchy and may be omitted.
- * If it is missing, the default hierarchy applies — the same blind spot
- * as with a short-form name, only without a name change.
- *
- * The list is written out and not derived from `minParams`/`maxParams`,
- * because the figure alone does not carry: `ElementAttrNL` is
- * likewise at `[4-5]`, but its optional argument is the locale key
- * at the END — so the short form does name the hierarchy. Which position is
- * optional is not stated by the arity.
- */
-export const OPTIONAL_HIERARCHY_ARG: readonly string[] = [
-  'ElementCount',
-  'ElementIndex',
-  'ElementName',
-  'ElementLevel',
-  'ElementType',
-  'ElementParent',
-  'ElementParentCount',
-  'ElementComponent',
-  'ElementComponentCount',
-  'ElementWeight',
-];
-
 /** Kleinbuchstaben-Name → [Originalschreibweise, Hierarchiefassung]. */
 export const LEGACY_NAMES: Map<string, readonly [string, string]> = new Map(
   HIERARCHY_PAIRS.map(([legacy, modern]) => [legacy.toLowerCase(), [legacy, modern] as const]),
 );
 
-const OPTIONAL_LOWER = new Set(OPTIONAL_HIERARCHY_ARG.map(n => n.toLowerCase()));
-
 /**
 /**
  * Names whose mere occurrence marks the process as hierarchy-aware:
  * the whole `Hierarchy*` family from the signatures plus the successors of the
- * pair table that have no short version without a hierarchy (`ElementAttr*`).
- * The twelve from `OPTIONAL_HIERARCHY_ARG` count only WITH a hierarchy argument and
- * are therefore only decided when counting.
+ * pair table (`ElementAttr*`, `ElementIndex`, …).
  */
 export const MODERN_NAMES: Map<string, string> = new Map([
   ...[...KNOWN_SIGNATURES.entries()]
@@ -206,13 +167,12 @@ export const MODERN_NAMES: Map<string, string> = new Map([
     .map(([key, sig]) => [key, sig.name] as const),
   ...HIERARCHY_PAIRS
     .map(([, modern]) => modern)
-    .filter(modern => !OPTIONAL_LOWER.has(modern.toLowerCase()))
     .map(modern => [modern.toLowerCase(), modern] as const),
 ]);
 
 /**
 /**
- * One pattern for all three name sets together. Longest first, because the
+ * One pattern for both name sets together. Longest first, because the
  * alternation is first-match (`AttrNL` before `ATTRN`,
  * `DimensionElementDeleteDirect` before `DimensionElementDelete`).
  *
@@ -225,7 +185,6 @@ function namePattern(): RegExp | null {
     const all = [
       ...LEGACY_NAMES.keys(),
       ...MODERN_NAMES.keys(),
-      ...OPTIONAL_LOWER,
     ].sort((a, b) => b.length - a.length);
     _pattern = all.length === 0 ? null : new RegExp(`\\b(${all.join('|')})\\b`, 'gi');
   }
@@ -338,55 +297,30 @@ export function censusHierarchyStyle(text: string): HierarchyStyleCensus {
     const lower = m[1].toLowerCase();
     const args = readArgs(masked, text, m.index + m[1].length);
     if (args === null) { continue; } // not a call
-    const argc = args.length;
 
     const pair = LEGACY_NAMES.get(lower);
     const modernFixed = MODERN_NAMES.get(lower);
-    const optional = OPTIONAL_LOWER.has(lower);
-
-    let name: string | undefined;
-    let modern: string | undefined;
-    let kind: HierarchyStyleKind | undefined;
-
-    if (pair) {
-      [name, modern] = pair;
-      kind = 'legacy-name';
-    } else if (optional) {
-      const sig = KNOWN_SIGNATURES.get(lower);
-      // The short form omits exactly the hierarchy argument.
-      if (sig && argc === sig.minParams && sig.maxParams === sig.minParams + 1) {
-        name = sig.name;
-        modern = sig.name;
-        kind = 'missing-hierarchy-arg';
-      } else if (sig) {
-        if (!addressesDefaultHierarchy(sig, args)) {
+    if (!pair) {
+      if (modernFixed) {
+        // The `Hierarchy*` family always counts — see the header of
+        // `addressesDefaultHierarchy`. For the remaining successors
+        // (`ElementAttr*`, `ElementIndex`, …) `f(dim, dim, …)` is the mandatory spelling.
+        const sig = KNOWN_SIGNATURES.get(lower);
+        const explicit = /^hierarchy/i.test(modernFixed)
+          || !sig || !addressesDefaultHierarchy(sig, args);
+        if (explicit) {
           modernCount++;
-          modernSample ??= sig.name;
+          modernSample ??= modernFixed;
         }
-        continue;
-      } else {
-        continue;
       }
-    } else if (modernFixed) {
-      // The `Hierarchy*` family always counts — see the header of
-      // `addressesDefaultHierarchy`. For the remaining successors
-      // (`ElementAttr*`) `f(dim, dim, …)` is the mandatory spelling.
-      const sig = KNOWN_SIGNATURES.get(lower);
-      const explicit = /^hierarchy/i.test(modernFixed)
-        || !sig || !addressesDefaultHierarchy(sig, args);
-      if (explicit) {
-        modernCount++;
-        modernSample ??= modernFixed;
-      }
-      continue;
-    } else {
       continue;
     }
+    const [name, modern] = pair;
 
     // Compute line/column back from the location in the reassembled text.
     while (lineCursor + 1 < lineStarts.length && lineStarts[lineCursor + 1] <= m.index) { lineCursor++; }
     const startCol = m.index - lineStarts[lineCursor];
-    legacy.push({ line: lineCursor, startCol, endCol: startCol + m[1].length, name, modern, kind });
+    legacy.push({ line: lineCursor, startCol, endCol: startCol + m[1].length, name, modern });
   }
 
   return { legacy, modernCount, modernSample };

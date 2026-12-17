@@ -44,6 +44,56 @@ export const PREVIEW_REJECT_REASON = 'tm1ide-preview';
 /** Hard ceiling on rows a single preview may request. */
 export const MAX_PREVIEW_ROWS = 1000;
 
+export interface PreviewParameter {
+  Name: string;
+  Type: 'Numeric' | 'String';
+  Value: string | number;
+  Prompt: string;
+}
+
+/**
+ * The form's parameters as definitions for the throwaway process.
+ *
+ * TM1 expands `?pName?` in the query from the process's own parameters. Without
+ * the definitions a string placeholder silently expands to nothing: the query
+ * `WHERE txt = '?pTxt?'` ran, matched no row, and the run answered
+ * `CompletedSuccessfully` with no log (live 11.8, 2026-12-14). With them the
+ * preview reads what a run with the default values reads.
+ *
+ * A NUMERIC placeholder expands to nothing in a saved process as well (same
+ * measurement: `WHERE id = ?pId?` aborts with `… WHERE id = "`), so that case
+ * aborts here too and reports the server's own sentence.
+ */
+export function toPreviewParameters(raw: unknown): PreviewParameter[] {
+  if (!Array.isArray(raw)) { return []; }
+  return (raw as Array<Record<string, unknown>>)
+    .filter(p => p && typeof p.Name === 'string' && p.Name.trim() !== '')
+    .map(p => {
+      const numeric = p.Type === 'Numeric';
+      return {
+        Name: String(p.Name),
+        Type: numeric ? 'Numeric' as const : 'String' as const,
+        // TM1 types a parameter by the JSON type of Value, so a numeric one
+        // must travel as a number.
+        Value: numeric ? (Number(p.Value) || 0) : String(p.Value ?? ''),
+        Prompt: String(p.Prompt ?? ''),
+      };
+    });
+}
+
+/** True when the query holds a `?name?` placeholder that TM1 expands at run time. */
+export function hasQueryPlaceholder(query: unknown): boolean {
+  return /\?[A-Za-z_}][^?\s]*\?/.test(String(query ?? ''));
+}
+
+export interface PreviewVariable {
+  Name: string;
+  Type: 'String';
+  Position: number;
+  StartByte: 0;
+  EndByte: 0;
+}
+
 export interface OdbcPreviewProcess {
   Process: {
     Name: string;
@@ -52,10 +102,14 @@ export interface OdbcPreviewProcess {
     DataProcedure: string;
     EpilogProcedure: string;
     DataSource: Record<string, unknown>;
-    Variables: never[];
+    Variables: PreviewVariable[];
+    Parameters: PreviewParameter[];
   };
   Parameters: never[];
 }
+
+/** Prefix of the preview runs' process names; `runInlinePreview` makes each unique. */
+export const ODBC_PREVIEW_PROC_NAME = '}tm1ide_odbcpreview';
 
 /**
  * Build the inline throwaway process that previews an ODBC datasource.
@@ -73,6 +127,9 @@ export interface OdbcPreviewProcess {
 export function buildOdbcPreviewProcess(
   wireDataSource: Record<string, unknown>,
   maxRows: number,
+  parameters: PreviewParameter[] = [],
+  variableCount = 0,
+  processName = ODBC_PREVIEW_PROC_NAME,
 ): OdbcPreviewProcess {
   const n = Math.min(MAX_PREVIEW_ROWS, Math.max(1, Math.floor(maxRows)));
   const probe = n + 1;
@@ -85,24 +142,32 @@ export function buildOdbcPreviewProcess(
   }
   const dataProcedure =
     '#' + CR +
-    'nR = nR + 1;' + CR +
-    `IF( nR <= ${probe} );` + CR +
+    'nTm1IdePreviewRow = nTm1IdePreviewRow + 1;' + CR +
+    `IF( nTm1IdePreviewRow <= ${probe} );` + CR +
     `ItemReject( '${PREVIEW_REJECT_REASON}' );` + CR +
     'ENDIF;' + CR +
-    `IF( nR >= ${probe} );` + CR +
+    `IF( nTm1IdePreviewRow >= ${probe} );` + CR +
     'ProcessBreak;' + CR +
     'ENDIF;';
   return {
     Process: {
-      Name: '}tm1ide_odbcpreview',
-      PrologProcedure: '#' + CR + 'nR = 0;',
+      Name: processName,
+      PrologProcedure: '#' + CR + 'nTm1IdePreviewRow = 0;',
       MetadataProcedure: '#',
       DataProcedure: dataProcedure,
       EpilogProcedure: '#',
       DataSource: { ...wireDataSource, Type: 'ODBC' },
-      // Deliberately none: the rejected-record dump prints all source columns
-      // regardless, and declaring numeric ones would abort the run.
-      Variables: [],
+      // As many variables as the process declares, so the source is read the
+      // way a normal run reads it: with none declared an Oracle source handed
+      // the preview no row while the saved process read it (reported
+      // 2026-12-14, no Oracle here to measure). All typed String under names of
+      // our own: the dump prints every source column whatever is declared, and
+      // a Numeric variable on a text column rejects EVERY row before the data
+      // code runs, so the row limit never applies (measured on Postgres).
+      Variables: Array.from({ length: Math.max(0, Math.floor(variableCount)) }, (_, i) => ({
+        Name: `vTm1IdePreview${i + 1}`, Type: 'String' as const, Position: i + 1, StartByte: 0 as const, EndByte: 0 as const,
+      })),
+      Parameters: parameters,
     },
     Parameters: [],
   };

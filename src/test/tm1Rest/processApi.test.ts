@@ -210,14 +210,9 @@ describe('processApi', () => {
   describe('deployProcess', () => {
     const sections = { prolog: 'P;', metadata: 'M;', data: 'D;', epilog: 'E;' };
 
-    it('PATCHes when process already exists (GET → 200)', async () => {
+    it('PATCHes an existing process without reading it first', async () => {
       const calls: Array<{ method: string; body?: string }> = [];
       fake = await startFakeTm1(async (req, res) => {
-        if (req.method === 'GET') {
-          calls.push({ method: 'GET' });
-          jsonResponse(res, 200, { Name: 'P' });
-          return;
-        }
         const body = await readBody(req);
         calls.push({ method: req.method ?? '', body });
         res.statusCode = 204;
@@ -225,56 +220,65 @@ describe('processApi', () => {
       });
 
       await deployProcess('P', sections, undefined, undefined, undefined, fakeConfig(fake.url));
-      expect(calls.map(c => c.method)).toEqual(['GET', 'PATCH']);
-      const patchBody = JSON.parse(calls[1].body!);
+      expect(calls.map(c => c.method)).toEqual(['PATCH']);
+      const patchBody = JSON.parse(calls[0].body!);
       expect(patchBody.PrologProcedure).toBe('P;');
       expect(patchBody.MetadataProcedure).toBe('M;');
       expect(patchBody.Variables).toEqual([]);
       expect(patchBody.Name).toBeUndefined();
     });
 
-    it('POSTs when process is missing (GET → 404)', async () => {
-      const calls: Array<{ method: string; url: string; body?: string }> = [];
+    it('POSTs when the PATCH answers 404', async () => {
+      const calls: Array<{ method: string; body?: string }> = [];
       fake = await startFakeTm1(async (req, res) => {
-        if (req.method === 'GET') {
-          calls.push({ method: 'GET', url: req.url ?? '' });
-          res.statusCode = 404;
-          res.end();
-          return;
-        }
         const body = await readBody(req);
-        calls.push({ method: req.method ?? '', url: req.url ?? '', body });
-        res.statusCode = 201;
+        calls.push({ method: req.method ?? '', body });
+        res.statusCode = req.method === 'PATCH' ? 404 : 201;
         res.end();
       });
 
       await deployProcess('NewProc', sections, undefined, undefined, undefined, fakeConfig(fake.url));
-      expect(calls.map(c => c.method)).toEqual(['GET', 'POST']);
+      expect(calls.map(c => c.method)).toEqual(['PATCH', 'POST']);
       const postBody = JSON.parse(calls[1].body!);
       expect(postBody.Name).toBe('NewProc');
       expect(postBody.PrologProcedure).toBe('P;');
     });
 
+    // 11.8 answers a stale If-Match with 412 also when the process was deleted
+    // meanwhile: only a lookup tells the two apart.
+    it.each([
+      ['deleted meanwhile: creates it again', 404, ['PATCH', 'GET', 'POST']],
+      ['changed meanwhile: reports the conflict', 200, ['PATCH', 'GET']],
+    ])('412 with an ETag, %s', async (_l, lookup, expected) => {
+      const calls: string[] = [];
+      fake = await startFakeTm1(async (req, res) => {
+        await readBody(req);
+        calls.push(req.method ?? '');
+        if (req.method === 'PATCH') { res.statusCode = 412; res.end(); return; }
+        if (req.method === 'GET') { jsonResponse(res, lookup, { Name: 'P' }); return; }
+        res.statusCode = 201; res.end();
+      });
+      const run = deployProcess('P', sections, undefined, undefined, undefined, fakeConfig(fake.url), undefined, undefined, 'W/"1"');
+      if (lookup === 404) { await run; } else { await expect(run).rejects.toThrow(/412/); }
+      expect(calls).toEqual(expected);
+    });
+
     it('throws friendly auth-error on 403 PATCH', async () => {
-      fake = await startFakeTm1((req, res) => {
-        if (req.method === 'GET') {
-          jsonResponse(res, 200, { Name: 'P' });
-        } else {
-          res.statusCode = 403;
-          res.end();
-        }
+      fake = await startFakeTm1((_req, res) => {
+        res.statusCode = 403;
+        res.end();
       });
       await expect(deployProcess('P', sections, undefined, undefined, undefined, fakeConfig(fake.url)))
         .rejects.toThrow(/Access denied/);
     });
 
-    it('throws on unexpected GET status', async () => {
-      fake = await startFakeTm1((req, res) => {
+    it('throws on an unexpected PATCH status', async () => {
+      fake = await startFakeTm1((_req, res) => {
         res.statusCode = 500;
         res.end('weird');
       });
       await expect(deployProcess('P', sections, undefined, undefined, undefined, fakeConfig(fake.url)))
-        .rejects.toThrow(/Unexpected status/);
+        .rejects.toThrow(/HTTP 500/);
     });
 
     // `[]` means "the process has no parameters any more" and MUST reach TM1:
@@ -297,6 +301,26 @@ describe('processApi', () => {
       const parsed = JSON.parse(patchBody);
       expect(parsed.DataSource).toEqual({ Type: 'None' });
       expect(parsed.Parameters).toEqual([]);
+    });
+
+    // editor-F2: TM1 types a parameter by the JSON type of Value. The new-process
+    // wizard handed over the form text, so a Numeric 2030 landed as a String.
+    it('sends a Numeric parameter value as a JSON number, a String one as text', async () => {
+      let patchBody = '';
+      fake = await startFakeTm1(async (req, res) => {
+        if (req.method === 'GET') {
+          jsonResponse(res, 200, { Name: 'P' });
+        } else {
+          patchBody = await readBody(req);
+          res.statusCode = 204;
+          res.end();
+        }
+      });
+      await deployProcess('P', sections, undefined, [
+        { Name: 'pYear', Type: 'Numeric', Value: '2030', Prompt: '' },
+        { Name: 'pNote', Type: 'String', Value: '2030', Prompt: '' },
+      ], [], fakeConfig(fake.url));
+      expect(JSON.parse(patchBody).Parameters.map((p: { Value: unknown }) => p.Value)).toEqual([2030, '2030']);
     });
 
     it('omits Parameters only when the caller passes undefined', async () => {

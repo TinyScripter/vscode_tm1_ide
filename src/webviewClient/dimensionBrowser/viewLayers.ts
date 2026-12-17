@@ -1,7 +1,7 @@
 /** Layers on the running view built from the marking or a filter: keep, remove, cut, filter, preview, pop. */
 
 import { pushIntent, popIntent, freezeOrder } from './intents';
-import { markCount, clearMarks, markedNames } from './viewMarks';
+import { markCount, clearMarks, markedNames, isMarked } from './viewMarks';
 import type { FilterLayer } from './filterPredicate';
 // flashBanner directly instead of going through a callback indirection: the only caller
 // (msgSession.ts) itself passed flashBanner through an onBanner parameter, so the
@@ -12,7 +12,8 @@ import { getL10n, fmt } from '../_shared/l10n';
 import { vr } from './viewRun';
 import { fetchRows } from './viewFetch';
 import { paintMarkCount } from './viewStats';
-import { clipboardNames } from './viewQuery';
+import { clipboardNames, rowsComplete } from './viewQuery';
+import { fmtNumber } from '../../utils/displayFormat';
 
 const L = getL10n();
 
@@ -36,16 +37,35 @@ export function setSelectionAsBase(nameList: readonly string[]): void {
   if (!vr.run) { flashBanner(L.vwNoDim ?? ''); return; }
   if (!nameList.length) { flashBanner(L.vwNothingMarked ?? ''); return; }
   if (nameList.length > MARK_LAYER_CAP) {
-    flashBanner(fmt(L, 'vwTooManyMarks', MARK_LAYER_CAP.toLocaleString()));
+    flashBanner(fmt(L, 'vwTooManyMarks', fmtNumber(MARK_LAYER_CAP)));
     return;
   }
+  replaceBase(nameList);
+}
+
+function replaceBase(nameList: readonly string[]): void {
+  if (!vr.run) { return; }
   vr.run.previousView = vr.run.view;
+  vr.run.preview = null;
   vr.run.view = freezeOrder(vr.run.view, nameList);
   clearMarks();
   vr.rows = [];
   vr.hasMore = false;
   paintMarkCount();
   fetchRows();
+}
+
+/**
+ * Start from an empty list, to fill it by paste.
+ *
+ * The base becomes the set literal without a name, `{}`. Measured on 11.8 and
+ * 12.5 (2026-12-14): `{}` evaluates to no row, `UNION({}, {a}, ALL)` to `a`,
+ * and TM1 saves a subset with it both static (no element) and dynamic. The
+ * Save button still needs at least one row.
+ */
+export function setEmptyBase(): void {
+  if (!vr.run) { flashBanner(L.vwNoDim ?? ''); return; }
+  replaceBase([]);
 }
 
 /**
@@ -72,13 +92,21 @@ function setLayer(kind: 'remove'): void {
     flashBanner(L.vwNothingMarked ?? '');
     return;
   }
+  // Every row of a plain base marked: the result is the empty list, and `EXCEPT` over
+  // all names would say that in the longest way possible - or not at all above the cap.
+  // With layers on the stack it stays a layer, so the trail can still pop it.
+  // A typed search preview filters the rows too: then they are not the whole base.
+  if (rowsComplete() && !vr.run.view.intents.length && !vr.run.preview && vr.rows.length > 0 && vr.rows.every((r) => isMarked(r.name))) {
+    replaceBase([]);
+    return;
+  }
   if (nameList.length > MARK_LAYER_CAP) {
     // Important 6 (final review): 5000 is the highest MEASURED value
     // (spec block I). `EXCEPT`/`INTERSECT` with that many names would be ~500 KB
     // of MDX, sent for rows AND count, again with every
     // scroll append. No silent fallback: the marking stays,
     // no layer is created.
-    flashBanner(fmt(L, 'vwTooManyMarks', MARK_LAYER_CAP.toLocaleString()));
+    flashBanner(fmt(L, 'vwTooManyMarks', fmtNumber(MARK_LAYER_CAP)));
     return;
   }
   vr.run.previousView = vr.run.view;

@@ -5,7 +5,8 @@
  *   expr      := concat
  *   concat    := add ('|' add)*
  *   add       := mul (('+'|'-') mul)*
- *   mul       := unary (('*'|'/') unary)*
+ *   mul       := pow (('*'|'/') pow)*
+ *   pow       := unary ('^' unary)*
  *   unary     := ('-'|'+') unary | primary
  *   primary   := number | string | call | ident | '(' expr ')'
  *   call      := ident '(' (expr (',' expr)*)? ')'
@@ -117,6 +118,7 @@ function tokenize(src: string): Tok[] {
       c === '-' ||
       c === '*' ||
       c === '/' ||
+      c === '^' ||
       c === '\\' ||
       c === '|' ||
       c === '=' ||
@@ -280,11 +282,22 @@ class Parser {
   }
 
   private parseMul(): Expr {
-    let left = this.parseUnary();
+    let left = this.parsePow();
     while (this.checkOp('*') || this.checkOp('/') || this.checkOp('\\')) {
       const op = (this.advance() as Extract<Tok, { kind: 'op' }>).value as '*' | '/' | '\\';
-      const right = this.parseUnary();
+      const right = this.parsePow();
       left = { kind: 'binary', op, left, right };
+    }
+    return left;
+  }
+
+  // `2^10` = 1024 on TM1 (E2E 614); binds tighter than '*' and '/'.
+  private parsePow(): Expr {
+    let left = this.parseUnary();
+    while (this.checkOp('^')) {
+      this.advance();
+      const right = this.parseUnary();
+      left = { kind: 'binary', op: '^', left, right };
     }
     return left;
   }

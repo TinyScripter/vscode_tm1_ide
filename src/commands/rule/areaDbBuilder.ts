@@ -3,6 +3,7 @@ import type { Tm1Config } from '../../tm1Rest/transport/types';
 import { getStorageDimensionOrder, getCubeDimensionNames } from '../../tm1Rest/cubeApi';
 import { fetchNames } from '../../providers/fetchNames';
 import { fetchElementsPage } from '../../tm1Rest/areaDbBuilderRest';
+import { defaultHierarchyName } from '../../tm1Rest/elementFormatApi';
 import { getAreaDbBuilderHtml } from './areaDbBuilderWebview';
 import type { HostToBuilder, BuilderToHost } from '../../webviewClient/areaDbBuilder/protocol';
 import { errMsg } from '../../utils/errMsg';
@@ -46,6 +47,18 @@ export function openAreaDbBuilder(opts: AreaDbBuilderOptions): void {
   const { extensionUri, config, currentCube, onInsert } = opts;
   host.initialize(extensionUri);
   const post = (m: HostToBuilder): void => { void postTo<HostToBuilder>(panel?.webview, m); };
+  // A dimension need not have a same-named hierarchy (v12 answers 400 there,
+  // measured 2026-12-07); resolved once per dimension and window.
+  const hierOf = new Map<string, Promise<string>>();
+  const hierFor = (dim: string): Promise<string> => {
+    let h = hierOf.get(dim);
+    if (!h) {
+      // A failed lookup is not kept: the next search asks again.
+      h = defaultHierarchyName(config, dim).catch((err: unknown) => { hierOf.delete(dim); throw err; });
+      hierOf.set(dim, h);
+    }
+    return h;
+  };
 
   const panel = host.open({
     key: `${config.serverUrl}::areaDb#${++_seq}`,
@@ -87,7 +100,7 @@ export function openAreaDbBuilder(opts: AreaDbBuilderOptions): void {
             break;
           }
           case 'fetchElements': {
-            const { rows, hasMore } = await fetchElementsPage(config, msg.dim, msg.query, msg.skip);
+            const { rows, hasMore } = await fetchElementsPage(config, msg.dim, await hierFor(msg.dim), msg.query, msg.skip);
             post({ type: 'elements', dim: msg.dim, query: msg.query, rows, skip: msg.skip, hasMore });
             break;
           }

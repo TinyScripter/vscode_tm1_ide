@@ -3,6 +3,7 @@ import { formatTi } from '../tiLogicVisualizer/formatTi';
 import { formatRulesText } from '../tiLogicVisualizer/formatRulesText';
 import { loadFormatConfig } from './formatConfigStore';
 import { loadRuleFormatConfig } from './ruleFormatConfigStore';
+import { formatProSections } from './proFormatPure';
 
 /**
  * `Shift+Alt+F` for plain TI and rules files — the same formatter the webview
@@ -30,7 +31,10 @@ function editsFor(doc: vscode.TextDocument, formatted: string): vscode.TextEdit[
 
 export class TiFormattingProvider implements vscode.DocumentFormattingEditProvider {
   provideDocumentFormattingEdits(doc: vscode.TextDocument): vscode.TextEdit[] {
-    return editsFor(doc, formatTi(doc.getText(), loadFormatConfig(DISK_KEY)));
+    const cfg = loadFormatConfig(DISK_KEY);
+    const text = doc.getText();
+    // A .pro holds code only in its four sections; the records around them must stay as they are.
+    return editsFor(doc, formatProSections(text, code => formatTi(code, cfg)) ?? formatTi(text, cfg));
   }
 }
 

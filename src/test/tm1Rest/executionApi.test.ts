@@ -152,6 +152,25 @@ describe('executionApi.executeProcess', () => {
     expect(result.errorMessage).toBe('content of TM1ProcessError_20260715191629_30411340_Import.log');
   });
 
+  it('asks the server for this process only: endswith filter, apostrophe doubled', async () => {
+    let listUrl = '';
+    fake = await startFakeTm1((req, res) => {
+      const url = decodeURIComponent(req.url ?? '');
+      if (url.includes('tm1.ExecuteWithReturn')) {
+        jsonResponse(res, 200, { ProcessExecuteStatusCode: 'HasMinorErrors' });
+      } else if (url.includes('ErrorLogFiles?')) {
+        listUrl = url;
+        jsonResponse(res, 200, { value: [] });
+      } else {
+        res.statusCode = 404;
+        res.end();
+      }
+    });
+    await executeProcess("O'Brien", [], fakeConfig(fake.url));
+    expect(listUrl).toContain('$select=Filename');
+    expect(listUrl).toContain("endswith(Filename,'_O''Brien.log') or endswith(Filename,'_O''Brien.jsonl')");
+  });
+
   it('ignores ErrorLog fetch failures (returns status without errorMessage)', async () => {
     fake = await startFakeTm1((req, res) => {
       if (req.url?.includes('tm1.Execute')) {

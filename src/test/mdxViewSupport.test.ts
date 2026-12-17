@@ -194,11 +194,3 @@ describe('mdxMayLoseContent', () => {
     expect(mdxMayLoseContent(null, 'SELECT {} ON 0 FROM [C]')).toBe(false);
   });
 });
-
-import { buildMdxTemplate } from '../commands/cubeViewer/newMdxView';
-
-describe('buildMdxTemplate', () => {
-  it('emits a minimal SELECT with bracket escape', () => {
-    expect(buildMdxTemplate('Sa]les')).toBe('SELECT {} ON COLUMNS, {} ON ROWS FROM [Sa]]les]');
-  });
-});

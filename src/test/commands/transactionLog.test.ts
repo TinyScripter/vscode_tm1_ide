@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildTransactionLogFilter, buildTransactionLogPath, type TransactionLogQuery,
+  buildTransactionLogFilter, buildTransactionLogPath, atPositions, type TransactionLogQuery,
 } from '../../tm1Rest/transactionLogApi';
 import {
   buildCellMdx, windowStart, toOdataInstant, resolveWindow,
@@ -42,6 +42,22 @@ describe('buildTransactionLogFilter', () => {
   it("doubles a quote in a name instead of breaking the filter", () => {
     expect(buildTransactionLogFilter({ ...base, cube: "O'Brien", includeControl: true }))
       .toContain("Cube eq 'O''Brien'");
+  });
+});
+
+describe('element per dimension', () => {
+  it('prefilters each picked element anywhere in the tuple, skips "any"', () => {
+    const f = buildTransactionLogFilter({ ...base, cube: 'C', positions: ['', "O'B", 'X'] });
+    expect(f).toContain("Tuple/any(t: t eq 'O''B')");
+    expect(f).toContain("Tuple/any(t: t eq 'X')");
+    expect(f.match(/Tuple\/any/g)).toHaveLength(2);
+  });
+  it('keeps a row only with each element at its own position, ignoring case and blanks', () => {
+    expect(atPositions(['A', 'X'], ['a', ''])).toBe(true);
+    expect(atPositions(['Total Year', 'X'], ['totalyear', 'X'])).toBe(true);
+    // The same names swapped: the server prefilter lets it through, the position check does not.
+    expect(atPositions(['X', 'A'], ['A', 'X'])).toBe(false);
+    expect(atPositions(['A'], ['', ''])).toBe(true);
   });
 });
 

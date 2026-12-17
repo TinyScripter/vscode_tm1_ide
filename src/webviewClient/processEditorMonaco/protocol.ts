@@ -40,6 +40,17 @@ export interface EditorSnapshot {
   variables: ProtocolProcessVariable[];
   hasSecurity: boolean;
   errorCount: number;
+  /** ETag of the server version the conflict dialog resolved against (see `conflictOpen`). */
+  resolvedEtag?: string;
+}
+
+/** One side of the conflict dialog: a whole process as the editor shows it. */
+export interface ConflictSide {
+  sections: ProcessSections;
+  parameters: ProtocolProcessParameter[];
+  variables: ProtocolProcessVariable[];
+  dataSource: ProtocolDataSource;
+  hasSecurity: boolean;
 }
 
 /** Postmessage-safe shape of a process parameter. */
@@ -91,6 +102,12 @@ export type HostToWebview =
   | { type: 'monacoApplyExternal'; sections: Partial<Record<SectionKey, string>>; seq: number }
   /** Integration tests only (ExtensionMode.Test): act, then answer with `fileModeProbeResult`. */
   | { type: 'fileModeProbe'; action?: 'undo' | 'type'; section?: SectionKey; text?: string }
+  /**
+   * Someone else saved the process meanwhile: show their version next to the
+   * user's. `base` is the version the editor opened (for "take all
+   * non-conflicting changes"); the next save sends `etag` back as `resolvedEtag`.
+   */
+  | { type: 'conflictOpen'; processName: string; etag: string; base: ConflictSide; server: ConflictSide }
   | { type: 'monacoSetParameters'; parameters: ProtocolProcessParameter[] }
   | { type: 'monacoSetDataSource'; dataSource: ProtocolDataSource }
   | { type: 'monacoSetVariables'; variables: ProtocolProcessVariable[] }
@@ -150,7 +167,9 @@ export type HostToWebview =
    * the snippet editor saves or deletes — the list belongs to the active
    * server and changes while the panel is open.
    */
-  | { type: 'snippets'; snippets: WebviewSnippet[] };
+  | { type: 'snippets'; snippets: WebviewSnippet[] }
+  /** An object list the server lint checks against changed: lint again. */
+  | { type: 'relint' };
 
 export interface WebviewSnippet {
   id: string; trigger: string; name: string; description: string; body: string;
@@ -195,9 +214,11 @@ export type WebviewToHost =
   | { type: 'requestPaste' }
   | { type: 'requestCopy'; text: string }
   | ({ type: 'save' | 'saveAs' | 'execute' } & EditorSnapshot)
-  | { type: 'fetchCubes' }
+  // `fresh`: the DataSource tab asks once per open panel and wants the server's
+  // current list, not the 5-minute name cache (E2E sec-F3).
+  | { type: 'fetchCubes'; fresh?: boolean }
   | { type: 'fetchViews'; cubeName: string }
-  | { type: 'fetchDimensions' }
+  | { type: 'fetchDimensions'; fresh?: boolean }
   | { type: 'fetchSubsets'; dimensionName: string }
   | { type: 'fetchCubeDimensions'; cubeName: string }
   | { type: 'fetchOdbcDsns' }

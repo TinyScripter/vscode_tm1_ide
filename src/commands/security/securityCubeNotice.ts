@@ -2,9 +2,9 @@
 // Turns "the security control cube does not exist" into an empty matrix plus a
 // sentence, instead of TM1's raw MDX parse error.
 //
-// TM1 creates `}DimensionSecurity`, `}CubeSecurity`, `}ProcessSecurity` and
-// friends lazily — the very first permission assignment creates them. Until
-// then, querying one fails with *"Syntax error at or near
+// `}DimensionSecurity`, `}CubeSecurity`, `}ProcessSecurity` and friends exist
+// only once someone created them (tm1.Update on a missing one is a 404, it does
+// not create it — live 11.8, 2026-12-12). Until then, querying one fails with *"Syntax error at or near
 // '[}DimensionSecurity]', character position 128"*, which names neither the
 // cause nor a remedy. The read APIs raise `SecurityCubeMissingError` for that
 // case (they probe the cube after a failed query); this helper is the UI half.
@@ -22,7 +22,7 @@ export function emptyOnMissingSecurityCube<T>(): (e: unknown) => T {
   return (e: unknown): T => {
     if (e instanceof SecurityCubeMissingError) {
       void vscode.window.showInformationMessage(vscode.l10n.t(
-        "No security of this kind is defined on this server yet — TM1 creates the control cube '{0}' the first time a permission is assigned.",
+        "No security of this kind is defined on this server yet — the control cube '{0}' does not exist.",
         e.cubeName,
       ));
       return {} as T;

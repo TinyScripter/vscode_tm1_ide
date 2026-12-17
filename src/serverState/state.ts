@@ -149,30 +149,42 @@ export function getServerIdByUrl(serverUrl: string): string | undefined {
   return undefined;
 }
 
-// Module-level resolver so panel titles in any editor can format the
+// Module-level resolvers so panel titles in any editor can format the
 // server label without each manager carrying its own context reference.
 let _serverNameResolver: (serverUrl: string) => string | undefined = () => undefined;
-export function setServerNameResolver(fn: (serverUrl: string) => string | undefined): void {
+let _serverNameByIdResolver: (serverId: string) => string | undefined = () => undefined;
+export function setServerNameResolver(
+  fn: (serverUrl: string) => string | undefined,
+  byId: (serverId: string) => string | undefined = () => undefined,
+): void {
   _serverNameResolver = fn;
+  _serverNameByIdResolver = byId;
 }
+/** First profile with this URL — ambiguous when two profiles share it; prefer {@link getServerNameByConfig}. */
 export function getServerNameByUrl(serverUrl: string): string | undefined {
   return _serverNameResolver(serverUrl);
+}
+/**
+ * The name of the profile this config logs in as. Two profiles on one URL
+ * (admin and reader) used to both show the first one's name (E2E w-nonadmin F1).
+ */
+export function getServerNameByConfig(cfg: Tm1Config): string | undefined {
+  const id = getServerIdByConfig(cfg);
+  return (id && _serverNameByIdResolver(id)) || getServerNameByUrl(cfg.serverUrl);
 }
 
 /**
  * Short display label for a server: profile name if known, otherwise
  * hostname[:port] from the URL. Returns undefined for missing/default.
- * Pure (no vscode) — the name resolver is injected, defaulting to
- * `getServerNameByUrl`. Lives here alongside the resolver it pairs with
+ * Pure (no vscode) — the name resolver is injected; given a config, the
+ * name is the profile's that config logs in as, not the URL's first. Lives here alongside the resolver it pairs with
  * (S4: relocated out of processEditorUtils so non-process commands no longer
  * reach into the process editor for it).
  */
-export function formatServerLabel(
-  serverUrl: string | undefined,
-  getServerName: (serverUrl: string) => string | undefined = getServerNameByUrl,
-): string | undefined {
+export function formatServerLabel(server: string | Tm1Config | undefined): string | undefined {
+  const serverUrl = typeof server === 'string' ? server : server?.serverUrl;
   if (!serverUrl || serverUrl === '__default__') { return undefined; }
-  const name = getServerName(serverUrl);
+  const name = typeof server === 'object' ? getServerNameByConfig(server) : getServerNameByUrl(serverUrl);
   if (name) { return name; }
   try {
     const u = new URL(serverUrl);

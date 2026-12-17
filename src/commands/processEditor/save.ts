@@ -1,19 +1,23 @@
 import * as vscode from 'vscode';
+import { nameCharError } from '../../utils/objectNameMessage';
 import { errMsg } from '../../utils/errMsg';
 import { splitVariableColumns } from '../../utils/processVariablesUi';
 import { apiRequest, deployProcess } from '../../tm1Client';
 import type { ProcessParameter, ProcessVariable, DataSource, Tm1Config } from '../../tm1Rest/transport/types';
 import { getPanelTitle } from './processEditorUtils';
-import { draftKeyOf, isLive, serverLabel, type PanelSession } from './state';
+import { draftKeyOf, isLive, serverLabel, type PanelSession, type ProcessCodeData, type ServerVersion } from './state';
+import { adoptResolved, openConflictDialog } from './conflict';
+import { isSaveConflict } from '../../tm1Rest/httpError';
 import { getExtensionContext } from '../../utils/extensionContext';
 import { clearDraft } from './draftStore';
 import { encodeODataKey } from '../../utils/odataKey';
 import { carryStoredPassword } from '../../utils/dataSourceWire';
 import { parseBodySafe } from '../../tm1Rest/parseRest';
-import { fetchProcessUiData } from '../../tm1Rest/processApi';
+import { fetchProcessEtag, fetchProcessUiData } from '../../tm1Rest/processApi';
 import type { ProcessSyntaxError } from '../../tm1Rest/processCompile';
 import { postTo } from '../../webviews/typedPost';
 import type { EditorSnapshot, HostToWebview } from '../../webviewClient/processEditorMonaco/protocol';
+import { firstNonNumericParam, paramWireValue } from '../../tm1Rest/processParamValue';
 
 /**
  * Reads the DataSource TM1 stores for `processName`, as the server spells it.
@@ -87,6 +91,19 @@ function postCompileErrors(panel: vscode.WebviewPanel, errors: ProcessSyntaxErro
   postTo<HostToWebview>(panel.webview, { type: 'compileResults', errorsBySection });
 }
 
+/**
+ * The version the editor builds on after its own write. The PATCH answer
+ * carries the new ETag; if not, one read gets it. No ETag at all switches the
+ * guard off for this editor rather than blocking every later save.
+ */
+async function serverVersionAfterSave(
+  session: PanelSession, etag: string | undefined, code: ProcessCodeData, dataSource: unknown,
+): Promise<ServerVersion | undefined> {
+  if (!session.server) { return undefined; }
+  const tag = etag ?? await fetchProcessEtag(session.config, session.processName).catch(() => undefined);
+  return tag ? { etag: tag, code: { ...code }, dataSource } : undefined;
+}
+
 /** The snapshot off the wire in host types; save and save as read it the same way. */
 function readSnapshot(snapshot: Partial<EditorSnapshot>) {
   const s: Partial<EditorSnapshot['sections']> = snapshot.sections ?? {};
@@ -116,6 +133,16 @@ async function confirmLintErrors(errorCount: number): Promise<boolean> {
   return choice === vscode.l10n.t('Save Anyway');
 }
 
+
+/** True when a Numeric parameter holds text that is no number; tells the user unless `report` is off (autosave). */
+function refuseNonNumericParam(params: ReadonlyArray<Partial<ProcessParameter>> | undefined, report: boolean): boolean {
+  const bad = firstNonNumericParam(params);
+  if (bad && report) {
+    void vscode.window.showErrorMessage(vscode.l10n.t(
+      'Parameter "{0}" is numeric but holds "{1}". Enter a number such as 1.5 (a dot as decimal separator).', bad.name, bad.value));
+  }
+  return !!bad;
+}
 /**
  * Handles save/deploy from the Monaco webview.
  * Returns true on success. With `autoSave=true`: skips the "saved" toast and
@@ -139,7 +166,14 @@ export async function handleMonacoSave(
     postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
     return false;
   }
+  if (refuseNonNumericParam(webviewParameters, !autoSave)) {
+    postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
+    return false;
+  }
 
+  // Resolved in the conflict dialog: build on the server version it showed
+  // (its ETag guards this save, a failed compile restores it).
+  adoptResolved(session, snapshot.resolvedEtag);
   const stored = session.code;
   if (!stored) {
     vscode.window.showErrorMessage(vscode.l10n.t('Internal error: process data not found.'));
@@ -152,17 +186,10 @@ export async function handleMonacoSave(
   const mergedParameters: ProcessParameter[] = webviewParameters
     ? webviewParameters.map(p => {
         const type: 'Numeric' | 'String' = p.Type === 'Numeric' ? 'Numeric' : 'String';
-        const rawValue = String(p.Value ?? '');
-        // TM1 infers Parameter Type from the JSON type of Value: a quoted string
-        // ("0") makes TM1 store Type=String even if we sent Type='Numeric'. For Numeric
-        // parameters we therefore send Value as a JSON number.
-        const value: any = type === 'Numeric'
-          ? (rawValue.trim() === '' ? 0 : (Number.isFinite(Number(rawValue)) ? Number(rawValue) : 0))
-          : rawValue;
         return {
           Name: String(p.Name ?? ''),
           Type: type,
-          Value: value,
+          Value: paramWireValue(type, p.Value),
           Prompt: String(p.Prompt ?? ''),
         };
       })
@@ -197,8 +224,25 @@ export async function handleMonacoSave(
     hasSecurity: stored.hasSecurity,
   };
 
+  session.saving = true;
   try {
-    await deployProcess(processName, sections, dataSource, mergedParameters, mergedVariables, config, mergedHasSecurity);
+    // Sent with the ETag of the version this editor builds on: a colleague's
+    // save in between answers 412 instead of being overwritten.
+    let etag: string | undefined;
+    try {
+      etag = await deployProcess(processName, sections, dataSource, mergedParameters, mergedVariables, config, mergedHasSecurity, undefined, session.server?.etag);
+    } catch (err) {
+      if (!isSaveConflict(err) || !session.server) { throw err; }
+      // Nothing written. The dialog shows the server's version next to this one.
+      postTo<HostToWebview>(panel.webview, { type: 'saveCancelled' });
+      await openConflictDialog(session);
+      return false;
+    }
+    // Right away, not after the compile: a tab focus check meanwhile would
+    // otherwise take this very save for a colleague's.
+    session.server = await serverVersionAfterSave(session, etag, {
+      ...sections, parameters: mergedParameters, variables: mergedVariables, hasSecurity: mergedHasSecurity,
+    }, dataSource);
 
     // Server-side compile check. Compile API validates live server-state only; we
     // deployed first, so on errors we revert and surface markers (red squiggles +
@@ -215,10 +259,15 @@ export async function handleMonacoSave(
           // "not saved" would leave the user believing the old version is still live.
           let reverted = true;
           try {
-            await deployProcess(processName, {
+            const revertedEtag = await deployProcess(processName, {
               prolog: oldSnapshot.prolog, metadata: oldSnapshot.metadata,
               data: oldSnapshot.data, epilog: oldSnapshot.epilog,
             }, oldSnapshot.dataSource, oldSnapshot.parameters, oldSnapshot.variables, config, oldSnapshot.hasSecurity);
+            // The server holds the old version again, under a new ETag.
+            session.server = await serverVersionAfterSave(session, revertedEtag, {
+              prolog: oldSnapshot.prolog, metadata: oldSnapshot.metadata, data: oldSnapshot.data, epilog: oldSnapshot.epilog,
+              parameters: oldSnapshot.parameters, variables: oldSnapshot.variables, hasSecurity: oldSnapshot.hasSecurity,
+            }, oldSnapshot.dataSource);
           } catch { reverted = false; }
 
           postCompileErrors(panel, errors);
@@ -258,7 +307,7 @@ export async function handleMonacoSave(
     session.draft = undefined;
     const draftMemento = getExtensionContext()?.globalState;
     if (draftMemento) { void clearDraft(draftMemento, draftKeyOf(serverKey, processName)).then(undefined, () => { /* nothing to recover from */ }); }
-    if (live) { panel.title = getPanelTitle(processName, false, serverLabel(serverKey)); }
+    if (live) { panel.title = getPanelTitle(processName, false, serverLabel(serverKey, session.config)); }
     postTo<HostToWebview>(panel.webview, { type: 'clearCompileResults' });
     if (!autoSave) {
       // Webview banner is the primary feedback; a transient status-bar note replaces
@@ -290,6 +339,8 @@ export async function handleMonacoSave(
   } catch (err) {
     vscode.window.showErrorMessage(vscode.l10n.t('Deploy failed: {0}', errMsg(err)));
     return false;
+  } finally {
+    session.saving = false;
   }
 }
 
@@ -309,12 +360,13 @@ export async function handleMonacoSaveAs(
     variables: webviewVariables, hasSecurity: webviewHasSecurity, errorCount,
   } = readSnapshot(snapshot);
   if (!(await confirmLintErrors(errorCount))) { return; }
+  if (refuseNonNumericParam(webviewParameters, true)) { return; }
   const newName = await vscode.window.showInputBox({
     ignoreFocusOut: true,
     title: vscode.l10n.t('Save process as…'),
     prompt: vscode.l10n.t('New process name'),
     value: `${sourceProcessName}_copy`,
-    validateInput: v => v.trim() ? null : vscode.l10n.t('Name must not be empty.'),
+    validateInput: v => nameCharError(v),
   });
   if (newName === undefined) { return; }
   const targetName = newName.trim();
@@ -332,6 +384,12 @@ export async function handleMonacoSaveAs(
       config,
     );
     if (checkRes.statusCode === 200) {
+      // TM1 matches names case-insensitively: the "existing" process may be the source itself.
+      const found = parseBodySafe<{ Name?: string }>(checkRes, {}).Name;
+      if (found === sourceProcessName) {
+        vscode.window.showWarningMessage(vscode.l10n.t('Name unchanged. Use "Save" instead.'));
+        return;
+      }
       const choice = await vscode.window.showWarningMessage(
         vscode.l10n.t('Process "{0}" already exists. Overwrite?', targetName),
         { modal: true },
@@ -343,11 +401,7 @@ export async function handleMonacoSaveAs(
 
   const parameters: ProcessParameter[] = (webviewParameters ?? []).map(p => {
     const type: 'Numeric' | 'String' = p.Type === 'Numeric' ? 'Numeric' : 'String';
-    const rawValue = String(p.Value ?? '');
-    const value: any = type === 'Numeric'
-      ? (rawValue.trim() === '' ? 0 : (Number.isFinite(Number(rawValue)) ? Number(rawValue) : 0))
-      : rawValue;
-    return { Name: String(p.Name ?? ''), Type: type, Value: value, Prompt: String(p.Prompt ?? '') };
+    return { Name: String(p.Name ?? ''), Type: type, Value: paramWireValue(type, p.Value), Prompt: String(p.Prompt ?? '') };
   });
 
   const variables: ProcessVariable[] = (webviewVariables ?? []).map(v => ({

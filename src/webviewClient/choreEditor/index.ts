@@ -23,6 +23,7 @@ import {
   mergeParamInputs,
   parseFrequency,
   pendingParamProcesses,
+  startTimeProblem,
   type ClientTask,
   type FrequencyState,
   type ParamInput,
@@ -164,24 +165,18 @@ function setStartTime(startTime: string | null | undefined): void {
   $i('f-minute').value = pad2(Math.max(0, Math.min(59, m)));
 }
 
+/** Only called after validate(), which refuses a missing date or an out-of-range hour/minute. */
 function getStartTime(): string {
-  const dateVal = $i('f-date').value;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateVal) ? dateVal : todayIso();
-  let h = parseInt($i('f-hour').value || '0', 10);
-  let m = parseInt($i('f-minute').value || '0', 10);
-  h = Math.max(0, Math.min(23, isNaN(h) ? 0 : h));
-  m = Math.max(0, Math.min(59, isNaN(m) ? 0 : m));
-  return date + 'T' + pad2(h) + ':' + pad2(m) + ':00Z';
+  return $i('f-date').value + 'T' + pad2(+$i('f-hour').value) + ':' + pad2(+$i('f-minute').value) + ':00Z';
 }
 
-$i('f-hour').addEventListener('blur', function () {
-  const v = parseInt((this as HTMLInputElement).value || '0', 10);
-  (this as HTMLInputElement).value = pad2(Math.max(0, Math.min(23, isNaN(v) ? 0 : v)));
-});
-$i('f-minute').addEventListener('blur', function () {
-  const v = parseInt((this as HTMLInputElement).value || '0', 10);
-  (this as HTMLInputElement).value = pad2(Math.max(0, Math.min(59, isNaN(v) ? 0 : v)));
-});
+// Blur only pads a valid value ("7" -> "07"); anything else stays for validate() to report.
+for (const [id, max] of [['f-hour', 23], ['f-minute', 59]] as const) {
+  $i(id).addEventListener('blur', function () {
+    const v = (this as HTMLInputElement).value.trim();
+    if (/^\d{1,2}$/.test(v) && +v <= max) { (this as HTMLInputElement).value = pad2(+v); }
+  });
+}
 
 // ── Process params on-demand ──────────────────────────────────────────────
 function requestProcessParams(procName: string): void {
@@ -399,6 +394,11 @@ function showError(msg: string): void {
 function validate(): boolean {
   const name = $i('f-name').value.trim();
   if (!name) { showError(L.nameRequired); return false; }
+  const timeProblem = startTimeProblem($i('f-date').value, $i('f-hour').value, $i('f-minute').value);
+  if (timeProblem) {
+    showError(timeProblem === 'date' ? L.startDateRequired : timeProblem === 'hour' ? L.startHourInvalid : L.startMinuteInvalid);
+    return false;
+  }
   for (let i = 0; i < tasks.length; i++) {
     if (!tasks[i].processName) {
       showError(fmt(L, 'taskNoProcess', i + 1));

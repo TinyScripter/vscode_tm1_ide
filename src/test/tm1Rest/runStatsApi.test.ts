@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import {
   formatDurationSec, formatEpochMinute, parseChoreRunLog, parseChoreRunLogCounted,
 } from '../../tm1Rest/runStats';
@@ -8,6 +8,10 @@ vi.mock('../../tm1Rest/client', () => ({ apiRequest: (...a: unknown[]) => apiReq
 
 import { fetchProcessRunStats, fetchChoreRunStats, fetchCubeLoadStates } from '../../tm1Rest/runStatsApi';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
+import { setDisplayLanguage } from '../../utils/displayFormat';
+// sv-SE renders date and time as `yyyy-mm-dd hh:mm`, the form these pins were written in.
+beforeAll(() => setDisplayLanguage('sv-SE'));
+afterAll(() => setDisplayLanguage(undefined));
 
 const CFG = { serverUrl: 'https://h:1/api/v1', username: 'u', password: 'p', authType: 'basic' } as unknown as Tm1Config;
 
@@ -89,6 +93,29 @@ describe('fetchChoreRunStats', () => {
     expect((await fetchChoreRunStats(CFG)).stats.size).toBe(0);
     apiRequest.mockRejectedValue(new Error('ECONNRESET'));
     expect((await fetchChoreRunStats(CFG)).stats.size).toBe(0);
+  });
+
+  it('reads only the rows since the last full query over its delta link, newest on top', async () => {
+    // Own server: the anchor is held per session and must not leak into the cases above.
+    const cfg = { ...CFG, serverUrl: 'https://delta:1/api/v1' } as Tm1Config;
+    const link = "MessageLogEntries/!delta('t1')?$filter=Logger%20eq%20%27TM1.Chore%27&$select=TimeStamp,Message";
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ '@odata.deltaLink': link, value: [
+        { TimeStamp: '2026-12-07T18:00:24.765Z', Message: 'Chore "C" finished executing' },
+        { TimeStamp: '2026-12-07T18:00:00.500Z', Message: 'Chore "C" executed by user "U"' },
+      ] }) })
+      // The link answers oldest first.
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [
+        { TimeStamp: '2026-12-07T18:09:54.700Z', Message: 'Chore "D" executed by user "U"' },
+        { TimeStamp: '2026-12-07T18:09:54.797Z', Message: 'Chore "D" finished executing' },
+      ] }) });
+    await fetchChoreRunStats(cfg);
+    const second = await fetchChoreRunStats(cfg);
+    expect(apiRequest.mock.calls[0][5]).toEqual({ Prefer: 'odata.track-changes' });
+    expect(apiRequest.mock.calls[1][1]).toBe(link);
+    expect(second.linesRead).toBe(4);
+    expect(second.stats.get('D')?.state).toBe('finished');
+    expect(second.oldestEntry).toBe('2026-12-07T18:00:00.500Z');
   });
 });
 

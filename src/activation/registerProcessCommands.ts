@@ -1,11 +1,8 @@
+import { errMsgForServer } from '../serverState/userRole';
 import * as vscode from 'vscode';
 import { runProcessCoverageCommand } from '../commands/processCoverage';
-import * as path from 'path';
 import { executeProcess } from '../tm1Rest/executionApi';
-import { getServerConfig, getConnectedIds, requireServerConfig } from '../commands/serverManager';
-import { deployCommand, pickDeployTarget, parseProcessName } from '../commands/processEditor/deploy';
-import { parseSections, toRestVariables } from '../utils/proFile';
-import { executeCommand } from '../commands/processEditor/execute';
+import { getServerConfig, requireServerConfig } from '../commands/serverManager';
 import { notifyExecuteResult } from '../commands/processEditor/executeNotify';
 import { newProcessCommand } from '../commands/processEditor/newProcess';
 import {
@@ -26,7 +23,6 @@ import type { ActivationContext } from './context';
 
 /**
  * Registers process-domain commands:
- *   deployProcess / executeProcess / deployAndExecute / debugProcess
  *   newProcess / deployProcessToServer / deployMultipleProcessesToServer / exportSelectedProcesses
  *   executeProcessFromTree
  *   deleteProcess / openProcessEditor
@@ -53,63 +49,6 @@ export function registerProcessCommands(ctx: ActivationContext): void {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('tm1.loadProcesses',    wrap(vscode.l10n.t('Load'),          () => loadProcessesCommand())),
-    vscode.commands.registerCommand('tm1.deployProcess',    wrap('Deploy',         () => deployCommand())),
-    vscode.commands.registerCommand('tm1.executeProcess',   wrap('Execute',        () => executeCommand())),
-    vscode.commands.registerCommand('tm1.deployAndExecute', wrap('Deploy & Execute', async () => {
-      const cfg = await pickDeployTarget();
-      if (!cfg) { return; }
-      await deployCommand(cfg);
-      await executeCommand(cfg);
-    })),
-    vscode.commands.registerCommand('tm1.debugProcess', wrap('Debug', async () => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor) { return; }
-      const content = editor.document.getText();
-      const processName = parseProcessName(content)
-        ?? path.basename(editor.document.fileName, path.extname(editor.document.fileName));
-      const debugCfg = await pickDeployTarget();
-      if (!debugCfg) { return; }
-      const { checkAndConfirmSync } = await import('../commands/processEditor/syncCheck');
-      const sync = await checkAndConfirmSync(processName, editor.document, debugCfg);
-      if (sync === 'cancel') { return; }
-      if (sync === 'deploy') { await deployCommand(debugCfg); }
-
-      if (sync !== 'deploy') {
-        const { findUndefinedVariables } = await import('../tiLogicVisualizer/tiLinter');
-        const { parseParametersFromFileContent: parsePF } = await import('../commands/processEditor/processParams');
-        const sections = parseSections(content);
-        const allEmpty = !sections.prolog && !sections.metadata && !sections.data && !sections.epilog;
-        const sectionsForCheck = allEmpty ? { prolog: content, metadata: '', data: '', epilog: '' } : sections;
-        const paramNames = new Set(parsePF(content).map(p => p.Name));
-        const dsVarNames = new Set(toRestVariables(content).filter(v => !v.Ignored).map(v => v.Name));
-        const undefinedVars = findUndefinedVariables(sectionsForCheck, paramNames, dsVarNames);
-        if (undefinedVars.length > 0) {
-          const varList = undefinedVars.map(v => `• ${v.name}`).join('\n');
-          await vscode.window.showErrorMessage(
-            vscode.l10n.t('TM1: Debug not possible — the following variables are not defined:\n\n{0}', varList),
-            { modal: true },
-            'OK',
-          );
-          return;
-        }
-      }
-
-      const { parseParametersFromFileContent, showParameterForm } = await import('../commands/processEditor/processParams');
-      const params = parseParametersFromFileContent(content);
-      const parameters = await showParameterForm(processName, params, editor.document);
-      if (parameters === undefined) { return; }
-      // Name the connection by profile id, not by URL: `pickDeployTarget`
-      // returns the very Tm1Config object held in the connected-servers map,
-      // so reference identity is an exact reverse lookup — unlike matching on
-      // serverUrl, which collapses two profiles on one gateway into one.
-      // undefined ⇒ nothing connected (pickDeployTarget fell back to the
-      // legacy workspace-settings config), which the adapter resolves the
-      // same way.
-      const serverId = getConnectedIds().find(id => getServerConfig(id) === debugCfg);
-      await vscode.debug.startDebugging(undefined, {
-        type: TM1_DEBUG_TYPE, request: 'launch', name: `TM1 Debug: ${processName}`, processName, parameters, serverId,
-      });
-    })),
     vscode.commands.registerCommand('tm1.newProcess',
       wrap(vscode.l10n.t('New process'), (node?: Tm1TreeNode) => newProcessCommand(processEditorManager, tplStorage, context.extensionUri, node))),
     vscode.commands.registerCommand('tm1.deployProcessToServer',
@@ -144,7 +83,7 @@ export function registerProcessCommands(ctx: ActivationContext): void {
           await notifyExecuteResult(name, result, cfg);
         }
       } catch (err) {
-        vscode.window.showErrorMessage(vscode.l10n.t('TM1 Execute error: {0}', errMsg(err)));
+        vscode.window.showErrorMessage(vscode.l10n.t('TM1 Execute error: {0}', errMsgForServer(err, node?.meta?.serverId)));
       }
     }),
     vscode.commands.registerCommand('tm1.deleteProcess', (

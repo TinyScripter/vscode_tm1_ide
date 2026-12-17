@@ -93,7 +93,7 @@ describe('elementSecurityApi.fetchElementPerms', () => {
 describe('elementSecurityApi.updateElementPerms', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset());
 
-  it('batch 3 changes → 3 POSTs to }ElementSecurity_<dim>', async () => {
+  it('batch 3 changes → one array POST to }ElementSecurity_<dim>', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ statusCode: 204, body: '' });
     const result = await updateElementPerms(cfg, 'Region', [
       { element: 'Europe', group: 'Sales', level: 'WRITE' },
@@ -105,7 +105,9 @@ describe('elementSecurityApi.updateElementPerms', () => {
     const call0 = vi.mocked(apiRequest).mock.calls[0];
     expect(call0[0]).toBe('POST');
     expect(call0[1]).toBe("Cubes('%7DElementSecurity_Region')/tm1.Update");
-    const body0 = JSON.parse(call0[2] as string);
+    // Accepted as one array POST; its first cell is the first change.
+    expect(vi.mocked(apiRequest).mock.calls).toHaveLength(1);
+    const body0 = JSON.parse(call0[2] as string)[0];
     expect(body0).toEqual({
       Cells: [{
         'Tuple@odata.bind': [
@@ -138,6 +140,7 @@ describe('elementSecurityApi.updateElementPerms', () => {
 
   it('partial fail', async () => {
     vi.mocked(apiRequest)
+      .mockResolvedValueOnce({ statusCode: 400, body: '' }) // batch rejected: cell by cell
       .mockResolvedValueOnce({ statusCode: 204, body: '' })
       .mockResolvedValueOnce({ statusCode: 500, body: '{"error":{"message":"boom"}}' });
     const result = await updateElementPerms(cfg, 'Region', [

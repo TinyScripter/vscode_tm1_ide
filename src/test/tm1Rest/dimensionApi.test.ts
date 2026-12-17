@@ -49,7 +49,7 @@ describe('dimensionApi — functional helpers', () => {
   describe('listDimensionsWithHierarchies', () => {
     it('returns raw rows on 200', async () => {
       fake = await startFakeTm1((req, res) => {
-        expect(req.url).toContain('Dimensions?$select=Name,Hierarchies');
+        expect(req.url).toContain('Dimensions?$select=Name&$expand=Hierarchies($select=Name)');
         jsonResponse(res, 200, {
           value: [{ Name: 'D', Hierarchies: [{ Name: 'D' }, { Name: 'Leaves' }] }],
         });
@@ -441,6 +441,19 @@ describe('DimensionApi (class with injectable fetch)', () => {
     expect(snap.perHier.D.elements[1].type).toBe('C');
     expect(snap.perHier.D.edges[0]).toMatchObject({ parent: 'E2', child: 'E1', weight: 1 });
     expect(snap.perHier.D.attrDefs[0]).toMatchObject({ name: 'Alias', type: 'Alias' });
+  });
+
+  it('fetchSnapshot does not ask for the hierarchy list again when the caller hands it over', async () => {
+    const { fn } = stubFetch([
+      { match: (_m, p) => p.includes('/Hierarchies?$select=Name'), res: { statusCode: 500, body: 'must not be asked' } },
+      // One answer object per call: parsing releases its body.
+      ...['/Elements?', '/Edges?', '/ElementAttributes?'].map(part => (
+        { match: (_m: string, p: string) => p.includes(part), res: { statusCode: 200, body: JSON.stringify({ value: [] }) } })),
+    ]);
+    const api = new DimensionApi(fn, { dimName: 'D', config: undefined as never });
+    const snap = await api.fetchSnapshot('D', ['D'], ['D', 'H2']);
+    expect(snap.hierarchies).toEqual(['D', 'H2']);
+    expect(Object.keys(snap.perHier)).toEqual(['D']);
   });
 
   it('fetchSnapshot propagates errors with op label', async () => {

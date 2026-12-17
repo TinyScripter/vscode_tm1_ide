@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  startTimeProblem,
   applyParamInput,
   buildSaveTasks,
   failedParamProcesses,
@@ -368,5 +369,20 @@ describe('findInvalidNumericParams', () => {
 
   it('handles a task without parameters', () => {
     expect(findInvalidNumericParams([task([])])).toEqual([]);
+  });
+});
+
+describe('startTimeProblem', () => {
+  it('accepts a date and in-range whole numbers', () => {
+    expect(startTimeProblem('2026-12-12', '0', '59')).toBeUndefined();
+    expect(startTimeProblem('2026-12-12', '23', '00')).toBeUndefined();
+  });
+  it('names the first field that blocks the save', () => {
+    expect(startTimeProblem('', '7', '0')).toBe('date');
+    expect(startTimeProblem('2026-12-12', '24', '0')).toBe('hour');
+    expect(startTimeProblem('2026-12-12', 'ab', '0')).toBe('hour');
+    expect(startTimeProblem('2026-12-12', '', '0')).toBe('hour');
+    expect(startTimeProblem('2026-12-12', '7', '60')).toBe('minute');
+    expect(startTimeProblem('2026-12-12', '7', '1.5')).toBe('minute');
   });
 });

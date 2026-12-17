@@ -302,16 +302,17 @@ describe('fetchElementPicklists', () => {
     expect(await fetchElementPicklists(cfg, ['Konto'])).toEqual({ Konto: { K1: 'static:A' } });
   });
 
-  it('never uses $filter on the complex type', async () => {
+  it("selects only the picklist attribute and filters with `ne null`, never `ne ''`", async () => {
     apiRequest
       .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({
-        value: [{ Name: 'Picklist', Type: 'String' }],
+        value: [{ Name: 'PickList', Type: 'String' }],
       }) })
       .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[]}' });
     await fetchElementPicklists(cfg, ['Konto']);
-    for (const call of apiRequest.mock.calls) {
-      expect(String(call[1])).not.toContain('$filter');
-    }
+    const url = decodeURIComponent(String(apiRequest.mock.calls[1][1]));
+    expect(url).toContain('$select=Name,Attributes/PickList&');
+    expect(url).toContain('$filter=Attributes/PickList ne null');
+    expect(url).not.toContain("ne ''");
   });
 
   it('swallows errors and returns an empty map', async () => {

@@ -58,10 +58,13 @@ export class SandboxTracker {
    * Returns undefined when no sandbox is active (caller passes no extraHeaders).
    */
   getSandboxHeaders(serverId: string): Record<string, string> | undefined {
-    const name = this.getActive(serverId);
-    if (!name) { return undefined; }
-    return { [SANDBOX_HEADER]: name };
+    return sandboxHeader(this.getActive(serverId));
   }
+}
+
+/** The header that routes a request into sandbox `name`; undefined = base data. */
+export function sandboxHeader(name: string | undefined): Record<string, string> | undefined {
+  return name ? { [SANDBOX_HEADER]: name } : undefined;
 }
 
 // ─── Singleton + config-keyed helpers ────────────────────────────────────────

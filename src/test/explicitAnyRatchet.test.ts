@@ -10,7 +10,7 @@ import { join, relative } from 'path';
  * close enough to see growth, fast enough for every test run.
  */
 // Measured 2026-10-04; webviewClient lowered 2026-10-28 (dimensionEditor + processEditorMonaco).
-const CEILING = { host: 74, webviewClient: 24 };
+const CEILING = { host: 69, webviewClient: 24 };
 
 const SRC = join(__dirname, '..');
 const ANY = /(?::\s*any\b|\bas any\b|<any>|\bany\[\])/g;

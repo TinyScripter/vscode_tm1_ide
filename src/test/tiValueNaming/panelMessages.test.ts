@@ -13,7 +13,7 @@ const procs = [
   { name: 'A', units: [{ key: 'prolog', text: "sAllElementsA = 'v';" }], params: [], datasourceVars: [], rawParams: [], rawVariables: [] },
   { name: 'B', units: [{ key: 'prolog', text: "sConsolidatedA = 'v';" }], params: [], datasourceVars: [], rawParams: [], rawVariables: [] },
 ];
-const ctx = () => ({ fetch: vi.fn().mockResolvedValue({ processes: procs, unreadable: [] }) } as any);
+const ctx = () => ({ fetch: vi.fn().mockResolvedValue({ processes: procs, unreadable: [] }), listNames: vi.fn().mockResolvedValue(procs.map(p => p.name)) } as any);
 
 beforeEach(() => {
   mockedApply.mockReset();

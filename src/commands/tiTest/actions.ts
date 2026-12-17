@@ -65,7 +65,7 @@ async function refuseOutsideTestRoot(target: string): Promise<string | undefined
 }
 
 export async function deleteTestOrFolder(deps: CommandDeps, item?: TiTestTreeItem): Promise<void> {
-  if (!item) return;
+  if (!item?.node) return;
   const target = item.node.fullPath;
   const outside = await refuseOutsideTestRoot(target);
   if (outside) {
@@ -100,7 +100,7 @@ export async function deleteTestOrFolder(deps: CommandDeps, item?: TiTestTreeIte
 }
 
 export async function toggleActive(deps: CommandDeps, item?: TiTestTreeItem): Promise<void> {
-  if (!item || item.node.kind !== 'test' || !item.node.manifest) return;
+  if (item?.node?.kind !== 'test' || !item.node.manifest) return;
   const m: Manifest = { ...item.node.manifest, active: !item.node.manifest.active };
   try {
     await writeManifest(item.node.fullPath, m);
@@ -111,7 +111,7 @@ export async function toggleActive(deps: CommandDeps, item?: TiTestTreeItem): Pr
 }
 
 export async function refreshFixtures(deps: CommandDeps, item?: TiTestTreeItem): Promise<void> {
-  if (!item || (item.node.kind !== 'test' && item.node.kind !== 'sub')) {
+  if (!item?.node || (item.node.kind !== 'test' && item.node.kind !== 'sub')) {
     vscode.window.showInformationMessage(vscode.l10n.t('Right-click a test in the TI Tests sidebar.'));
     return;
   }
@@ -221,7 +221,7 @@ export async function refreshFixtures(deps: CommandDeps, item?: TiTestTreeItem):
 }
 
 export async function replaceTiFromServer(deps: CommandDeps, item?: TiTestTreeItem): Promise<void> {
-  if (!item || item.node.kind !== 'test') {
+  if (item?.node?.kind !== 'test') {
     vscode.window.showInformationMessage(vscode.l10n.t('Right-click a test in the TI Tests sidebar.'));
     return;
   }

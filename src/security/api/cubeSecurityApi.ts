@@ -1,9 +1,8 @@
 // src/security/api/cubeSecurityApi.ts
-import { apiRequest } from '../../tm1Rest/client';
-import { assertOk } from '../../tm1Rest/transport/http';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { CubePermLevel, PermLevel } from '../types/permission';
 import { elementRef } from './_odata';
+import { writeCellsWithFallback } from '../../tm1Rest/cellBatch';
 import { executeMdxCellset } from './mdxCellset';
 
 /** Control cube holding cube permissions; `}Cubes` × `}Groups`. */
@@ -45,20 +44,14 @@ export async function updateCubePerms(
   changes: PermChange[],
 ): Promise<SaveResult> {
   if (changes.length === 0) return { ok: [], errors: [] };
-  const results = await Promise.allSettled(changes.map(async ch => {
-    const body = JSON.stringify({
-      Cells: [{ 'Tuple@odata.bind': [elementRef('}Cubes', cubeName), elementRef('}Groups', ch.group)] }],
-      Value: ch.level,
-    });
-    const res = await apiRequest('POST', "Cubes('%7DCubeSecurity')/tm1.Update", body, undefined, cfg);
-    assertOk(res, `updateCubePerms[${ch.group}]`);
-    return ch.group;
-  }));
-  const ok: Array<{ group: string }> = [];
-  const errors: Array<{ group: string; reason: string }> = [];
-  results.forEach((r, i) => {
-    if (r.status === 'fulfilled') ok.push({ group: r.value });
-    else errors.push({ group: changes[i].group, reason: String((r.reason as Error).message ?? r.reason) });
+  const path = "Cubes('%7DCubeSecurity')/tm1.Update";
+  const cell = (ch: PermChange) => ({
+    Cells: [{ 'Tuple@odata.bind': [elementRef('}Cubes', cubeName), elementRef('}Groups', ch.group)] }],
+    Value: ch.level,
   });
-  return { ok, errors };
+  const r = await writeCellsWithFallback(cfg, path, changes, cell, ch => `updateCubePerms[${ch.group}]`);
+  return {
+    ok: r.ok.map(ch => ({ group: ch.group })),
+    errors: r.errors.map(e => ({ group: e.change.group, reason: e.reason })),
+  };
 }

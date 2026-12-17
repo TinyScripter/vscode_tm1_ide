@@ -105,6 +105,12 @@ export function disposeDimensionBrowserForServer(serverUrl: string): void {
 
 registerServerDisposer('dimensionBrowser', (url) => disposeDimensionBrowserForServer(url));
 
+/** The Dimension Editor saved `hierName`: an open browser on it refetches its view (E2E w-conc-O3). */
+export function notifyDimensionChanged(config: Tm1Config, dimName: string, hierName: string): void {
+  const panel = _host.get(_panelKey(config, dimName));
+  if (panel) { post(panel, { type: 'dimensionChanged', dimName, hierName }); }
+}
+
 /**
  * Opens (or reveals) the Dimension Browser webview.
  * If dimName is provided, pre-loads that dimension.
@@ -179,7 +185,10 @@ export async function openDimensionBrowser(dimName: string | undefined, config: 
     // further below. The check is still there because the type checker does
     // not see through a closure.
     if (!panel) { return; }
-    if (!webviewReady) { pending.push(m); }
+    // Before the handshake: queue only. An early post can still arrive, so
+    // posting AND resending ran the whole initial load twice on every open
+    // (measured 2026-12-05: all six requests doubled).
+    if (!webviewReady) { pending.push(m); return; }
     post(panel, m);
   };
 

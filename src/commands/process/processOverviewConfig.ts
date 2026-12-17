@@ -87,6 +87,8 @@ export function buildProcessOverviewConfig(): OverviewConfig {
           rowId: r.id,
           columnKey: 'lastRun',
           value: s?.lastEnd ? formatEpochMinute(s.lastEnd) : NO_VALUE,
+          // The shown date follows the display language; sorting goes by the instant.
+          ...(s?.lastEnd ? { sortValue: s.lastEnd } : {}),
         });
         patches.push({
           rowId: r.id,

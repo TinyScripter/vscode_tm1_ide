@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 // Bedrock library) instead of reporting them as "process does not exist".
 vi.mock('../../providers/fetchNames', () => ({
   invalidateCache: vi.fn(),
+  onNamesChanged: vi.fn(() => () => {}),
 }));
 
 import { invalidateCache } from '../../providers/fetchNames';

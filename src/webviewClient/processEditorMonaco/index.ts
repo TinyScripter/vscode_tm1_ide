@@ -31,6 +31,7 @@ import { initSubModules } from './init';
 import { initMsgHandler } from './msg';
 import { initToolbar } from './toolbar';
 import { initDebugVarsPanel } from './debugVarsPanel';
+import { installTabCycleKeys } from '../_shared/tabCycleKeys';
 
 export {};
 
@@ -38,6 +39,7 @@ initEditorEvents();
 initSubModules();
 initMsgHandler();
 initToolbar();
+installTabCycleKeys();
 initDebugVarsPanel();
 
 vscode.postMessage({ type: 'monacoReady' });

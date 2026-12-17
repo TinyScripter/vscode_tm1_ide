@@ -11,6 +11,7 @@ import {
 import { isOk } from '../../tm1Rest/httpError';
 import { fetchAuthChallenges } from '../../tm1Rest/transport/integratedSession';
 import { loginMismatch, offeredLogins, type OfferedLogin } from '../../tm1Rest/transport/authChallengePure';
+import { readNumberSetting } from '../../utils/numberSetting';
 
 export type ProbeKind = 'auth' | 'tls' | 'scheme' | 'refused' | 'dns' | 'timeout' | 'url' | 'other';
 export type ProbeResult =
@@ -24,14 +25,11 @@ export type ProbeResult =
  * long-running calls but not for a single `GET Configuration`. The idle timer
  * also covers the TCP connect — and a Basic/CAM login, whose credentials travel
  * with that first request: a slow CAM namespace or a VPN link can need longer,
- * hence the setting `tm1.connectTimeoutMs` (this value is its default).
+ * hence the setting `tm1.connectTimeoutMs` (default 20 s).
  * Integrated login keeps its own per-leg deadline (`integratedSession.ts`).
  */
-export const PROBE_TIMEOUT_MS = 20_000;
-
 function probeTimeoutMs(): number {
-  const v = vscode.workspace.getConfiguration('tm1').get<number>('connectTimeoutMs');
-  return typeof v === 'number' && v >= 1000 ? v : PROBE_TIMEOUT_MS;
+  return readNumberSetting('tm1.connectTimeoutMs');
 }
 
 /**

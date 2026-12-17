@@ -187,7 +187,7 @@
       {
         "name": "HierarchySubsetElementGetIndex",
         "minParams": 4,
-        "maxParams": 4,
+        "maxParams": 5,
         "params": [
           {
             "name": "DimensionName",
@@ -204,6 +204,10 @@
           {
             "name": "ElementName",
             "type": "string"
+          },
+          {
+            "name": "StartIndex",
+            "type": "numeric"
           }
         ],
         "returnType": "numeric"
@@ -313,7 +317,7 @@
       "hierarchysubsetmdxset",
       {
         "name": "HierarchySubsetMDXSet",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {
@@ -444,7 +448,7 @@
       "hierarchysubsetattrnl",
       {
         "name": "HierarchySubsetAttrNL",
-        "minParams": 5,
+        "minParams": 4,
         "maxParams": 5,
         "params": [
           {
@@ -475,7 +479,7 @@
       "hierarchysubsetattrsl",
       {
         "name": "HierarchySubsetAttrSL",
-        "minParams": 5,
+        "minParams": 4,
         "maxParams": 5,
         "params": [
           {
@@ -507,7 +511,7 @@
       {
         "name": "HierarchySubsetAttrPutN",
         "minParams": 5,
-        "maxParams": 5,
+        "maxParams": 6,
         "params": [
           {
             "name": "Value",
@@ -599,8 +603,8 @@
       "hierarchysubsetattrdelete",
       {
         "name": "HierarchySubsetAttrDelete",
-        "minParams": 4,
-        "maxParams": 4,
+        "minParams": 3,
+        "maxParams": 3,
         "params": [
           {
             "name": "DimensionName",
@@ -608,10 +612,6 @@
           },
           {
             "name": "HierarchyName",
-            "type": "string"
-          },
-          {
-            "name": "SubsetName",
             "type": "string"
           },
           {

@@ -16,7 +16,7 @@
 // localized `assertOk` contexts are handed IN from the handlers below.
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
-import { getServerNameByUrl, formatServerLabel, getServerIdByUrl } from '../../serverState/state';
+import { getServerNameByConfig, formatServerLabel, getServerIdByUrl } from '../../serverState/state';
 import { getExtensionContext } from '../../utils/extensionContext';
 import { loadAttrColumns, saveAttrColumns } from './attrColumnStore';
 import { MdxRunnerManager } from '../mdx/mdxRunner';
@@ -129,7 +129,7 @@ export interface DimBrowserCtx {
 
 
 export function _serverLabel(config?: Tm1Config): string | undefined {
-  return formatServerLabel(config?.serverUrl, getServerNameByUrl);
+  return formatServerLabel(config);
 }
 
 /**
@@ -305,7 +305,7 @@ export const dimBrowserTable: DispatchTable<WebviewToHost, DimBrowserCtx> = {
       vscode.window.showWarningMessage(vscode.l10n.t('TM1: Cannot open MDX Runner — no server context.'));
       return;
     }
-    const label = getServerNameByUrl(config.serverUrl) ?? config.serverUrl;
+    const label = getServerNameByConfig(config) ?? config.serverUrl;
     MdxRunnerManager.openWithMdx(config, label, mdx);
   },
 
@@ -388,8 +388,8 @@ export const dimBrowserTable: DispatchTable<WebviewToHost, DimBrowserCtx> = {
     await handleFetchViewRows(msg, config, post, panel);
   },
 
-  fetchViewCount: async (msg, { post, config }) => {
-    await handleFetchViewCount(msg, config, post);
+  fetchViewCount: async (msg, { post, config, panel }) => {
+    await handleFetchViewCount(msg, config, post, panel);
   },
 
   // Sent from the two places that change the column state (control callback,

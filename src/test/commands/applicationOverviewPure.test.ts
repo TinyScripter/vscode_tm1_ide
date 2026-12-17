@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import JSZip = require('jszip');
-import { scanFormulas, scanWorkbook, missingRefs, buildAppRows, buildAppKpis, DEFINED_NAMES } from '../../commands/applicationOverviewPure';
+import { scanFormulas, scanWorkbook, missingRefs, foreignServers, buildAppRows, buildAppKpis, DEFINED_NAMES } from '../../commands/applicationOverviewPure';
 import { toTreeEntry } from '../../tm1Rest/applicationsApi';
 import { normalizeElementName } from '../../utils/tm1ElementName';
 
@@ -38,6 +38,17 @@ describe('scanFormulas: object argument per function', () => {
   });
 });
 
+describe('scanFormulas: references through the resolver', () => {
+  it('keeps a quoted sheet name with a comma whole and resolves names that start with any letter', () => {
+    const values: Record<string, string> = { "'A,B'!$B$1": 'Srv:Sales', 'Übersicht_Dim': 'Srv:Month' };
+    const refs = scanFormulas([
+      { sheet: 'S', formula: 'DBRW(\'A,B\'!$B$1,"x")' },
+      { sheet: 'S', formula: 'SUBNM(Übersicht_Dim,"","x")' },
+    ], (_sheet, token) => values[token]);
+    expect(refs.map(r => `${r.kind}:${r.name}`)).toEqual(['dimension:Month', 'cube:Sales']);
+  });
+});
+
 describe('missingRefs', () => {
   const cubes = new Set(['sales'].map(normalizeElementName));
   const dims = new Set(['month'].map(normalizeElementName));
@@ -49,6 +60,13 @@ describe('missingRefs', () => {
       { kind: 'dimension', server: '', name: 'Year', sheets: [] },
     ], 'Srv', cubes, dims);
     expect(missing.map(r => r.name)).toEqual(['Gone', 'Year']);
+  });
+});
+
+describe('foreignServers', () => {
+  it('lists each other server once, ignores our own and unprefixed names', () => {
+    const ref = (server: string) => ({ kind: 'cube' as const, server, name: 'X', sheets: [] });
+    expect(foreignServers([ref('Srv'), ref('other'), ref(''), ref('O ther'), ref('Archive'), ref('s rv')], 'Srv')).toEqual(['Archive', 'other']);
   });
 });
 
@@ -66,6 +84,30 @@ describe('scanWorkbook', () => {
       ['Sales', ['Report & Plan', 'Input']],
     ]);
     expect(await scanWorkbook(Buffer.from('not a zip'))).toBeNull();
+  });
+
+  it('reads cell references, defined names and concatenations through cached text values', async () => {
+    const zip = new JSZip();
+    zip.file('xl/workbook.xml', '<sheets><sheet name="Input" sheetId="1" r:id="rId1"/><sheet name="My Setup" sheetId="2" r:id="rId2"/></sheets>'
+      + '<definedNames><definedName name="CUBE">\'My Setup\'!$A$1</definedName>'
+      + '<definedName name="Dim" localSheetId="0">"Srv:Local"</definedName><definedName name="Dim">"Srv:Global"</definedName>'
+      + '<definedName name="Loop">Loop</definedName></definedNames>');
+    zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>');
+    zip.file('xl/sharedStrings.xml', '<sst><si><t>Srv:Sales</t></si><si><r><t>Sr</t></r><r><t>v</t></r><rPh><t>x</t></rPh></si><si><t>Plan</t></si></sst>');
+    zip.file('xl/worksheets/sheet2.xml', '<sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" s="3"/><c r="C1" t="s"><v>1</v></c>'
+      + '<c r="D1" t="str"><f>"Srv:"&amp;"Costs"</f><v>Srv:Costs</v></c><c r="E1" t="s"><v>2</v></c><c r="F1"><v>12</v></c></row></sheetData>');
+    zip.file('xl/worksheets/sheet1.xml', '<sheetData>'
+      + '<c r="A1"><f>DBRW(CUBE,$B$1)</f></c>'                                   // defined name -> other sheet's cell
+      + '<c r="A2"><f>DBRW(\'My Setup\'!$C$1&amp;":"&amp;\'My Setup\'!E1,"x")</f></c>' // concatenation; C1 sits behind an empty <c/>
+      + '<c r="A3"><f>VIEW(\'My Setup\'!$D$1,"x")</f></c>'                       // cached formula result
+      + '<c r="A4"><f>SUBNM(Dim,"","x")</f></c>'                                  // sheet-local name wins
+      + '<c r="A5"><f>TM1RPTTITLE(("Srv:"&amp;"Year"),"x")</f><f>TM1RPTROW($A$9,"Srv:Region")</f></c>'
+      + '<c r="A6"><f>DBRW(\'My Setup\'!F1,"x")</f><f>DBRW(Loop,"x")</f><f>DBRW(LEFT($A$1,3),"x")</f></c>' // number, self-loop, function: nothing
+      + '</sheetData>');
+    const refs = await scanWorkbook(await zip.generateAsync({ type: 'nodebuffer' }));
+    expect(refs?.map(r => `${r.kind}:${r.server}:${r.name}`)).toEqual([
+      'cube:Srv:Costs', 'dimension:Srv:Local', 'cube:Srv:Plan', 'dimension:Srv:Region', 'cube:Srv:Sales', 'dimension:Srv:Year',
+    ]);
   });
 });
 

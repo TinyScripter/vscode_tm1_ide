@@ -38,7 +38,9 @@ vi.mock('../../tm1Rest/choreApi', () => ({
 
 vi.mock('../../tm1Rest/processApi', () => ({
   listProcesses: rest.listProcesses,
-  getProcess: rest.getProcess,
+  // The editor reads only the parameter list; the double keeps the process shape.
+  getProcessParameters: async (cfg: unknown, name: string) =>
+    ((await rest.getProcess(cfg, name)) as { Parameters?: unknown[] }).Parameters ?? [],
 }));
 
 vi.mock('../../commands/chore/choreEditorWebview', () => ({
@@ -265,5 +267,44 @@ describe('ChoreEditorManager — failed parameter fetch (MED-3)', () => {
     const msg = paramsMessage(panel);
     expect(msg?.params).toEqual([]);
     expect(msg?.error).toBeUndefined();
+  });
+});
+
+// E2E w-conc-F2 (2026-12-12): the editor wrote back the whole state from the
+// open and silently undid a change someone else had saved in between.
+describe('ChoreEditorManager — save against a chore changed since the open', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ChoreEditorManager.disposeAll();
+    ChoreEditorManager.initialize(vscode.Uri.file('/ext') as never);
+    rest.listProcesses.mockResolvedValue([{ Name: 'Load' }]);
+    rest.getProcess.mockResolvedValue({ Name: 'Load', Parameters: [{ Name: 'pYear', Type: 1, Value: 1900 }] });
+    rest.updateChore.mockResolvedValue(undefined);
+    rest.clearChoreTasks.mockResolvedValue(undefined);
+    // Open sees the original; every later read (the save's snapshot) sees a
+    // frequency someone else changed.
+    rest.getChoreDetail
+      .mockResolvedValueOnce({ data: choreBody(), url: '' })
+      .mockResolvedValue({ data: { ...choreBody(), Frequency: 'P0DT01H00M00S' }, url: '' });
+  });
+
+  it('asks, and writes nothing when the question is dismissed', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
+    const panel = await openPanel();
+    panel.simulateMessage({ type: 'save', isNew: false, originalName: 'Nightly', choreData: choreData() });
+    await settle();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+    expect(rest.updateChore).not.toHaveBeenCalled();
+    expect(rest.clearChoreTasks).not.toHaveBeenCalled();
+    expect(postedTypes(panel)).toContain('saveCancelled');
+  });
+
+  it('writes after "Overwrite"', async () => {
+    vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Overwrite' as never);
+    const panel = await openPanel();
+    panel.simulateMessage({ type: 'save', isNew: false, originalName: 'Nightly', choreData: choreData() });
+    await settle();
+    expect(rest.clearChoreTasks).toHaveBeenCalledTimes(1);
+    expect(postedTypes(panel)).toContain('saveSuccess');
   });
 });

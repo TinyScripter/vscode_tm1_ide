@@ -3,13 +3,13 @@ import { KNOWN_SIGNATURES } from '../../tiSignatures';
 import { TraverseContext } from '../types';
 import { BARE_KEYWORDS, RECORD_LOOP_ONLY, METADATA_UPDATE_FUNCS, DATA_PERF_ONLY, PROLOG_RECOMMENDED } from '../constants';
 import { clearReadsFromExpression } from '../helpers/reads';
-import { isNumericLiteral, isStringLiteral } from '../helpers/expressions';
 import { checkSecurityCall } from './check-security';
 import { checkCellPutGuard } from './check-cellput-guard';
 import { checkProcessCallStatement } from './check-process-calls';
 import { checkCellGetConstant } from './check-cellget-constant';
 import { checkObjectName } from './check-object-name';
 import { checkArgValue } from './check-arg-value';
+import { checkCallArgs } from './check-call-args';
 import { checkUnknownCallsInExpression } from './check-unknown-call-in-expression';
 
 /**
@@ -26,7 +26,7 @@ export function visitFunctionCall(
   ctx: TraverseContext,
   enclosingCondition?: string,
 ): void {
-  const { diagnostics, variableTypes, lastUnreadAssignment, section } = ctx;
+  const { diagnostics, lastUnreadAssignment, section } = ctx;
 
   // Clear reads from function arguments
   for (const arg of stmt.args) {
@@ -36,74 +36,7 @@ export function visitFunctionCall(
   const nameLower = stmt.name.toLowerCase();
   const sig = KNOWN_SIGNATURES.get(nameLower);
 
-  // Rule 'wrong-arg-count': check argument count against known signature
-  if (sig) {
-    const argCount = stmt.args.length;
-    if (argCount < sig.minParams || argCount > sig.maxParams) {
-      let expected: string;
-      if (sig.minParams === sig.maxParams) {
-        expected = `${sig.minParams}`;
-      } else if (sig.maxParams === Infinity) {
-        expected = `at least ${sig.minParams}`;
-      } else {
-        expected = `${sig.minParams}–${sig.maxParams}`;
-      }
-      diagnostics.push({
-        line: stmt.line,
-        severity: 'error',
-        ruleId: 'wrong-arg-count',
-        messageKey: `Function '{0}' expects {1} argument(s), but received {2}.`,
-        messageArgs: [sig.name, expected, argCount],
-      });
-    }
-  }
-  // Rule 'wrong-param-type': check each argument against expected param type.
-  // Variadic functions (maxParams === Infinity, e.g. TextOutput/ASCIIOutput whose
-  // last param `ValueN:string` repeats) must check EVERY arg — not just the first
-  // `params.length` — against that trailing param type, or a numeric passed to a
-  // string-typed variadic slot slips through unflagged.
-  if (sig) {
-    const lastIdx = sig.params.length - 1;
-    const variadic = !Number.isFinite(sig.maxParams);
-    const paramCount = variadic ? stmt.args.length : Math.min(stmt.args.length, sig.params.length);
-    for (let i = 0; i < paramCount; i++) {
-      const expectedType = sig.params[Math.min(i, lastIdx)].type;
-      if (expectedType === 'any') continue;
-
-      const arg = stmt.args[i].trim();
-      let actualType: 'string' | 'numeric' | undefined;
-
-      if (expectedType === 'string') {
-        if (isNumericLiteral(arg)) {
-          actualType = 'numeric';
-        } else if (/^[A-Za-zÄÖÜäöüß_][A-Za-zÄÖÜäöüß0-9_]*$/.test(arg)) {
-          const varInfo = variableTypes.get(arg.toLowerCase());
-          if (varInfo && varInfo.type === 'numeric') {
-            actualType = 'numeric';
-          }
-        }
-      } else if (expectedType === 'numeric') {
-        if (isStringLiteral(arg)) {
-          actualType = 'string';
-        } else if (/^[A-Za-zÄÖÜäöüß_][A-Za-zÄÖÜäöüß0-9_]*$/.test(arg)) {
-          const varInfo = variableTypes.get(arg.toLowerCase());
-          if (varInfo && varInfo.type === 'string') {
-            actualType = 'string';
-          }
-        }
-      }
-
-      if (actualType) {
-        diagnostics.push({
-          line: stmt.line,
-          severity: 'error',
-          ruleId: 'wrong-param-type',
-          messageKey: `Function '{0}': parameter {1} expects type '{2}', but received '{3}'.`,
-          messageArgs: [sig.name, i + 1, expectedType, actualType],
-        });
-      }
-    }
-  }
+  if (sig) { checkCallArgs(sig, stmt.args, stmt.line, ctx); }
   for (const arg of stmt.args) { checkUnknownCallsInExpression(arg, stmt.line, ctx); }
   // Rule 'unknown-function': function name not in KNOWN_SIGNATURES and not a bare keyword → hint
   // Skip TI control-flow keywords that surface as function-call AST nodes when used

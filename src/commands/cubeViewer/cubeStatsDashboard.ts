@@ -7,7 +7,7 @@ import { executeMdx } from '../../mdx/executeMdx';
 import { buildCubeStatsMdx, parseCubeStats, statsToCsv } from '../../cubeStats/cubeStatsApi';
 import { getCubeStatsHtml } from '../../cubeStats/cubeStatsWebview';
 import { parseODataValueBody } from '../../tm1Rest/parseRest';
-import { getServerNameByUrl, formatServerLabel } from '../../serverState/state';
+import { formatServerLabel } from '../../serverState/state';
 import { encodeODataKey } from '../../utils/odataKey';
 import { outputChannel } from '../../utils/outputChannel';
 import { isOk } from '../../tm1Rest/httpError';
@@ -57,7 +57,7 @@ export class CubeStatsDashboardManager {
     const existing = this.panels.get(key);
     if (existing) { existing.reveal(); return; }
 
-    const serverLabel = formatServerLabel(config.serverUrl, getServerNameByUrl) ?? config.serverUrl;
+    const serverLabel = formatServerLabel(config) ?? config.serverUrl;
 
     const panel = vscode.window.createWebviewPanel(
       'tm1CubeStatsDashboard',
@@ -127,12 +127,14 @@ export class CubeStatsDashboardManager {
       let intervalDim: string | undefined;
       let cubesDim: string | undefined;
       let latestElement: string | undefined; // actual casing from server
-      for (const d of dims) {
-        const elemRes = await apiRequest(
-          'GET',
-          `Dimensions('${encodeODataKey(d)}')/Hierarchies('${encodeODataKey(d)}')/Elements?$select=Name&$top=200`,
-          undefined, undefined, config,
-        );
+      // The samples are independent: one wave, classified in dimension order below.
+      const samples = await Promise.all(dims.map(d => apiRequest(
+        'GET',
+        `Dimensions('${encodeODataKey(d)}')/Hierarchies('${encodeODataKey(d)}')/Elements?$select=Name&$top=200`,
+        undefined, undefined, config,
+      )));
+      for (const [i, d] of dims.entries()) {
+        const elemRes = samples[i];
         if (!isOk(elemRes)) {
           getOut().appendLine(`Elements fetch ${d} HTTP ${elemRes.statusCode}`);
           continue;

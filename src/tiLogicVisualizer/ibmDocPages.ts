@@ -16,8 +16,7 @@
  * No link beats a link that lands on the doc root.
  */
 export const IBM_DOC_NONE: ReadonlySet<string> = new Set([
-  'allowexternalrequests', 'batchcellincrement', 'break', 'cgaddpromptvalues',
-  'cgpromptgetnextmember', 'cgpromptsize', 'datasourceodbocatalog',
+  'allowexternalrequests', 'batchcellincrement', 'break', 'datasourceodbocatalog',
   'datasourceodboconnectionstring', 'datasourceodbocubename', 'datasourceodbohierarchyname',
   'datasourceodbolocation', 'datasourceodboprovider', 'datasourceodbosapclientid',
   'datasourceodbosapclientlanguage', 'datasourcesapusingroleauths', 'datasourcesapusingtexts',
@@ -44,6 +43,10 @@ export const IBM_DOC_PAGES: Readonly<Record<string, readonly [string | null, str
   batchupdatefinishwait: ['2.1.0?topic=functions-batchupdatefinishwait', null],
   batchupdatestart: ['2.1.0?topic=batchupdatefinishwait-batchupdatestart', null],
   canceljobs: [null, '3.1.0?topic=functions-canceljobs'],
+  // No function page; IBM lists the three in the Cognos package connector guide (2.0.0 only).
+  cgaddpromptvalues: ['2.0.0?topic=server-connecting-published-packages-package-dimension-option', null],
+  cgpromptgetnextmember: ['2.0.0?topic=server-connecting-published-packages-package-dimension-option', null],
+  cgpromptsize: ['2.0.0?topic=server-connecting-published-packages-package-dimension-option', null],
   createhierarchybyattribute: ['2.1.0?topic=functions-createhierarchybyattribute', null],
   cubedatareservationacquire: ['2.1.0?topic=functions-cubedatareservationacquire', null],
   cubedatareservationget: ['2.1.0?topic=functions-cubedatareservationget', null],

@@ -32,6 +32,7 @@ vi.mock('../../../serverState/state', async () => await import('../../../command
 vi.mock('../../../commands/serverManager', () => ({
   getServerConfig: vi.fn(() => ({ serverUrl: 'http://tm1:8000' } as Tm1Config)),
   getServerNameByUrl: vi.fn(() => 'TestSrv'),
+  getServerNameByConfig: vi.fn(() => 'TestSrv'),
 }));
 
 vi.mock('../../../commands/cubeViewer/manager', () => ({

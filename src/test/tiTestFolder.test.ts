@@ -121,9 +121,28 @@ describe('createFolderCommand', () => {
     win.showInputBox = vi.fn();
     win.showErrorMessage = vi.fn().mockResolvedValue(undefined);
     win.showInformationMessage = vi.fn().mockResolvedValue(undefined);
+    (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: tmp } }];
   });
   afterEach(async () => {
+    (vscode.workspace as any).workspaceFolders = undefined;
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+
+  it('refuses a test root outside the workspace and writes nothing', async () => {
+    const outside = path.join(os.tmpdir(), `tititest-outside-${process.pid}`);
+    win.showInputBox.mockResolvedValue('X');
+    const result = await createFolderCommand(undefined, outside, vi.fn());
+    expect(result).toBeUndefined();
+    expect(win.showErrorMessage).toHaveBeenCalled();
+    expect(win.showInputBox).not.toHaveBeenCalled();
+    await expect(fs.stat(outside)).rejects.toThrow();
+  });
+
+  it('a cancelled prompt leaves a missing root uncreated', async () => {
+    const root = path.join(tmp, 'tests');
+    win.showInputBox.mockResolvedValue(undefined);
+    await createFolderCommand(undefined, root, vi.fn());
+    await expect(fs.stat(root)).rejects.toThrow();
   });
 
   it('errors if no rootFolder', async () => {
@@ -185,8 +204,10 @@ describe('pickFolderForCapture', () => {
     win.showInputBox = vi.fn();
     win.showErrorMessage = vi.fn().mockResolvedValue(undefined);
     win.showInformationMessage = vi.fn().mockResolvedValue(undefined);
+    (vscode.workspace as any).workspaceFolders = [{ uri: { fsPath: tmp } }];
   });
   afterEach(async () => {
+    (vscode.workspace as any).workspaceFolders = undefined;
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 

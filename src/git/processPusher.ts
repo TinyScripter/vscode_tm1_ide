@@ -2,6 +2,7 @@ import type { Tm1Config } from '../tm1Rest/transport/types';
 import type { TM1Process } from './serializer';
 import { splitVariableColumns } from '../utils/processVariablesUi';
 import { upsertProcess } from '../tm1Rest/processApi';
+import { paramWireValue } from '../tm1Rest/processParamValue';
 
 /**
  * The column lists for the push — three layers, because the repo can hold three
@@ -44,7 +45,9 @@ function buildPatchPayload(p: TM1Process): Record<string, unknown> {
   // a parameter list emptied in the repo NEVER reached the server and the push
   // reported success anyway. Measured live: PATCH with `Parameters` replaces the
   // list, `Parameters: []` really empties it, without the field it stays untouched.
-  if (p.parameters !== undefined) { payload.Parameters = p.parameters; }
+  if (p.parameters !== undefined) {
+    payload.Parameters = p.parameters.map(x => ({ ...x, Value: paramWireValue(x.Type, x.Value) }));
+  }
   // Restore the process "Security access" flag (full access regardless of the
   // executing user). The serializer always parses hasSecurity from the header
   // (HasSecurityAccess top-level, falling back to legacy uiState.hasSecurity),

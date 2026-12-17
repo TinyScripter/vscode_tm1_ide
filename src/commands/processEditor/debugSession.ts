@@ -81,7 +81,7 @@ export async function cleanupDebugSession(panelKey: string): Promise<void> {
   if (ps) { ps.lastDebugState = undefined; }
   // endSessionAllPanels cancels the session, stops its timers, notifies every
   // touched (still-live) panel and drops the remaining registry entries.
-  endSessionAllPanels(session, 'Beendet', undefined, panelKey);
+  endSessionAllPanels(session, vscode.l10n.t('Finished'), undefined, panelKey);
   try {
     await session.client.stop(session.debugId, processName);
   } catch { /* ignore stop errors during cleanup */ }

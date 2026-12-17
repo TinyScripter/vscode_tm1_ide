@@ -59,7 +59,7 @@ describe('ReturnViewHandle', () => {
     expect(sig).toBeTruthy();
     expect(sig!.name).toBe('ReturnViewHandle');
     expect(sig!.minParams).toBe(2);
-    expect(sig!.maxParams).toBe(2);
+    expect(sig!.maxParams).toBe(3); // a third numeric argument compiles on 11.8 and 12 (measured 2026-12-05)
     expect(sig!.params.map(p => p.type)).toEqual(['string', 'string']);
     expect(sig!.returnType).toBe('void');
   });

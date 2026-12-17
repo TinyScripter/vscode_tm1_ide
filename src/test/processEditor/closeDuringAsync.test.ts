@@ -53,7 +53,7 @@ describe('process editor — closing the tab during an await', () => {
     _sessions.get(KEY)!.dirty = true;
 
     const { deployProcess } = await import('../../tm1Client');
-    vi.mocked(deployProcess).mockImplementationOnce(async () => { panel.dispose(); });
+    vi.mocked(deployProcess).mockImplementationOnce(async () => { panel.dispose(); return undefined; });
 
     const ok = await handleMonacoSave(
       _sessions.get(KEY)!,

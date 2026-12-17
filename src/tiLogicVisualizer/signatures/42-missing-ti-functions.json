@@ -169,7 +169,7 @@
       "viewextractfilterbytitlesset",
       {
         "name": "ViewExtractFilterByTitlesSet",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {

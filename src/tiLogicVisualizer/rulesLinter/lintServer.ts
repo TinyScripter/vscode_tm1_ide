@@ -8,7 +8,7 @@ import { parseRules } from '../rulesParser';
 import type { ApiRequestFn, BracketDimRef, DbCall, RulesLintDiagnose } from './types';
 import { extractBracketRefs, parseBracketDimRefs, validateBracketRefSyntax } from './brackets';
 import { extractDbCalls } from './dbCalls';
-import { parseODataValueBody } from '../../tm1Rest/parseRest';
+import { parseBody, parseODataValueBody } from '../../tm1Rest/parseRest';
 import { encodeODataKey } from '../../utils/odataKey';
 import { normalizeElementName, attributeStringValues } from '../../utils/tm1ElementName';
 import { mapLimit } from '../../utils/mapLimit';
@@ -66,6 +66,17 @@ function load<T>(api: ApiRequestFn, scope: string | undefined, path: string,
   return value;
 }
 
+/**
+ * Drop the kept answers of one server (scopes start with `<serverUrl>|`, see
+ * `cacheScope`), or of all servers: an object created or deleted there must
+ * not stay "not found" for the rest of the TTL.
+ */
+export function forgetRulesLintServerData(serverUrl?: string): void {
+  for (const k of serverData.keys()) {
+    if (serverUrl === undefined || k.startsWith(`${serverUrl}|`)) { serverData.delete(k); }
+  }
+}
+
 /** Element names plus alias values, normalized the way TM1 compares them. */
 function elementNameSet(res: { statusCode: number; body: string }): Set<string> {
   const names = new Set<string>();
@@ -76,6 +87,49 @@ function elementNameSet(res: { statusCode: number; body: string }): Set<string> 
     }
   }
   return names;
+}
+
+/**
+ * Above this many elements the lint asks the server for each literal instead of
+ * loading the element list. Measured 2026-12-05 (11.8): one rule editor open
+ * pulled 33.3 MB for a 212k-element dimension to check a handful of names,
+ * while `Elements('<literal>')` answers in 1 ms and resolves case, whitespace
+ * and aliases itself (v11 and v12; unknown = 404).
+ */
+const ELEMENT_LIST_MAX = 5000;
+
+interface ElementTarget { key: string; hierPath: string; literals: Set<string> }
+
+/**
+ * Per target: the normalized names the checks may accept, or 'not-found' when
+ * the hierarchy does not exist. No entry = could not be read, no diagnosis.
+ * Two flat passes, so the fan-out stays at RULES_LINT_FETCH_CONCURRENCY.
+ */
+async function knownElements(api: ApiRequestFn, scope: string | undefined,
+  targets: ElementTarget[]): Promise<Map<string, Set<string> | 'not-found'>> {
+  const known = new Map<string, Set<string> | 'not-found'>();
+  const lookups: Array<{ t: ElementTarget; literal: string; found: Set<string> }> = [];
+  await mapLimit(targets, RULES_LINT_FETCH_CONCURRENCY, async (t) => {
+    const card = await load(api, scope, `${t.hierPath}?$select=Cardinality`,
+      (res) => Number(parseBody<{ Cardinality?: number }>(res).Cardinality));
+    if (card === 'not-found') { known.set(t.key, card); return; }
+    if (typeof card === 'number' && card > ELEMENT_LIST_MAX) {
+      const found = new Set<string>();
+      known.set(t.key, found);
+      for (const literal of t.literals) { lookups.push({ t, literal, found }); }
+      return;
+    }
+    // Match TM1 semantics: names are case- and whitespace-insensitive, and
+    // alias (string-attribute) values are valid element references too.
+    const names = await load(api, scope, `${t.hierPath}/Elements?$select=Name,Attributes`, elementNameSet);
+    if (names !== undefined) { known.set(t.key, names); }
+  });
+  await mapLimit(lookups, RULES_LINT_FETCH_CONCURRENCY, async ({ t, literal, found }) => {
+    const hit = await load(api, scope, `${t.hierPath}/Elements('${encodeODataKey(literal)}')?$select=Name`, () => true);
+    // Only a 404 is "not found"; a failed lookup must not produce a warning.
+    if (hit !== 'not-found') { found.add(normalizeElementName(literal)); }
+  });
+  return known;
 }
 
 interface LineServerData {
@@ -98,6 +152,13 @@ export async function lintRulesServer(
   // dimLc → (hierLc → originalHierName) for explicit 'Dim':'Hier':'Elem' refs.
   const hierOriginal = new Map<string, Map<string, string>>();
   const lineData: LineServerData[] = [];
+  // Literals to check, per `dimLc` and per `dimLc\u0000hierLc`.
+  const literals = new Map<string, Set<string>>();
+  const want = (key: string, names: string[]): void => {
+    let set = literals.get(key);
+    if (set === undefined) { set = new Set(); literals.set(key, set); }
+    for (const n of names) { set.add(n); }
+  };
 
   for (const l of ast.lines) {
     if (l.isBlank || l.isComment || l.isSkipcheck || l.isFeedstrings || l.isUndefvals || l.isFeedersMarker) { continue; }
@@ -111,9 +172,10 @@ export async function lintRulesServer(
         const dimRefs = parseBracketDimRefs(content);
         if (dimRefs.length > 0) {
           bracketRefs.push({ dimRefs });
-          for (const { dim, hier } of dimRefs) {
+          for (const { dim, hier, elems } of dimRefs) {
             const lc = dim.toLowerCase();
             if (!dimOriginal.has(lc)) { dimOriginal.set(lc, dim); }
+            want(hier === undefined ? lc : `${lc}\u0000${hier.toLowerCase()}`, elems);
             if (hier !== undefined) {
               let hm = hierOriginal.get(lc);
               if (hm === undefined) { hm = new Map(); hierOriginal.set(lc, hm); }
@@ -161,20 +223,16 @@ export async function lintRulesServer(
           const dim = dims[dimIdx];
           const lc = dim.toLowerCase();
           if (!dimOriginal.has(lc)) { dimOriginal.set(lc, dim); }
+          want(lc, [arg.slice(1, -1)]);
         }
       }
     }
   }
 
-  const dimElements = new Map<string, Set<string> | 'not-found'>();
-  await mapLimit([...dimOriginal.entries()], RULES_LINT_FETCH_CONCURRENCY, async ([lc, orig]) => {
+  const dimElements = await knownElements(api, scope, [...dimOriginal.entries()].map(([lc, orig]) => {
     const enc = encodeODataKey(orig);
-    // Match TM1 semantics: names are case- and whitespace-insensitive, and
-    // alias (string-attribute) values are valid element references too.
-    const names = await load(api, scope,
-      `Dimensions('${enc}')/Hierarchies('${enc}')/Elements?$select=Name,Attributes`, elementNameSet);
-    if (names !== undefined) { dimElements.set(lc, names); }
-  });
+    return { key: lc, hierPath: `Dimensions('${enc}')/Hierarchies('${enc}')`, literals: literals.get(lc) ?? new Set() };
+  }));
 
   // Explicit hierarchies from 'Dim':'Hier':'Elem': hierarchy list per dim +
   // element set per (dim, hier) — every hierarchy has its own elements.
@@ -182,7 +240,6 @@ export async function lintRulesServer(
   // `mapLimit` calls would multiply (outer × inner), flattening
   // keeps the upper bound at exactly RULES_LINT_FETCH_CONCURRENCY.
   const dimHierNames = new Map<string, Set<string> | 'not-found'>();
-  const hierElements = new Map<string, Set<string> | 'not-found'>();
   await mapLimit([...hierOriginal.keys()], RULES_LINT_FETCH_CONCURRENCY, async (dimLc) => {
     const dimOrig = dimOriginal.get(dimLc);
     if (dimOrig === undefined) { return; }
@@ -201,13 +258,14 @@ export async function lintRulesServer(
     }
   }
 
-  await mapLimit(hierTargets, RULES_LINT_FETCH_CONCURRENCY, async ({ dimLc, dimOrig, hierLc, hierOrig }) => {
-    const names = await load(api, scope,
-      `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies('${encodeODataKey(hierOrig)}')/Elements?$select=Name,Attributes`,
-      elementNameSet);
-    // A 404 here left no entry before either; the checks below only use a Set.
-    if (names instanceof Set) { hierElements.set(`${dimLc}\\u0000${hierLc}`, names); }
-  });
+  // A 404 here yields 'not-found'; the checks below only use a Set.
+  const hierElements = await knownElements(api, scope, hierTargets.map(({ dimLc, dimOrig, hierLc, hierOrig }) => {
+    const key = `${dimLc}\u0000${hierLc}`;
+    return {
+      key, hierPath: `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies('${encodeODataKey(hierOrig)}')`,
+      literals: literals.get(`${dimLc}\u0000${hierLc}`) ?? new Set(),
+    };
+  }));
 
   for (const { lineIndex, dbCalls, bracketRefs } of lineData) {
     for (const call of dbCalls) {
@@ -287,7 +345,7 @@ export async function lintRulesServer(
             });
             continue;
           }
-          const hElems = hierElements.get(`${dimLc}\\u0000${hierLc}`);
+          const hElems = hierElements.get(`${dimLc}\u0000${hierLc}`);
           if (hElems instanceof Set) {
             for (const elem of elems) {
               if (!hElems.has(normalizeElementName(elem))) {

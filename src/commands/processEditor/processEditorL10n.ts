@@ -6,6 +6,7 @@
 // source = key, per the Phase 2 convention). DE translations live in
 // `l10n/bundle.l10n.de.json`.
 import * as vscode from 'vscode';
+import { buildMergeDialogL10n } from '../../webviews/mergeDialogL10n';
 import type { L10nMap } from '../../webviewClient/_shared/l10n';
 
 export function buildProcessEditorL10n(): L10nMap {
@@ -29,6 +30,10 @@ export function buildProcessEditorL10n(): L10nMap {
     executeTitle: vscode.l10n.t('Run (Ctrl+F5)'),
     debugTitle: vscode.l10n.t('Start debugging (F5)'),
     debugContinue: vscode.l10n.t('Continue'),
+    debugFinished: vscode.l10n.t('Finished'),
+    complParamDetail: vscode.l10n.t('Parameter ({0})'),
+    complDsVarDetail: vscode.l10n.t('DataSource variable ({0})'),
+    complVarDetail: vscode.l10n.t('Variable'),
     debugContinueTitle: vscode.l10n.t('Continue (F5)'),
     debugStepOverTitle: vscode.l10n.t('Step Over (F10)'),
     debugStepInTitle: vscode.l10n.t('Step In (F11)'),
@@ -43,6 +48,8 @@ export function buildProcessEditorL10n(): L10nMap {
     debugVarsPin: vscode.l10n.t('Pin to top'),
     debugVarsUnpin: vscode.l10n.t('Unpin'),
     debugVarsUnpinAll: vscode.l10n.t('Unpin all'),
+    debugVarsCopy: vscode.l10n.t('Copy'),
+    debugVarsCopyName: vscode.l10n.t('Copy name'),
 
     // --- cross-section find/replace (static body + crossSectionFind.ts) ---
     xfindAria: vscode.l10n.t('Search and replace across all sections'),
@@ -268,6 +275,11 @@ export function buildProcessEditorL10n(): L10nMap {
     paramAdd: vscode.l10n.t('+ Add parameter'),
     paramNoneDefined: vscode.l10n.t('No parameters defined.'),
     securityAccess: vscode.l10n.t('Security access'),
+    // --- conflict dialog (someone else saved meanwhile) ---
+    ...buildMergeDialogL10n(),
+    mergeParameters: vscode.l10n.t('Parameters'),
+    mergeVariables: vscode.l10n.t('Variables'),
+    mergeDataSource: vscode.l10n.t('Data source'),
     securityAccessHint: vscode.l10n.t('When enabled, the process runs with full access regardless of the executing user.'),
 
     // --- variables panel (variables.ts) ---

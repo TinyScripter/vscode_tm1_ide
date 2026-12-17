@@ -35,6 +35,7 @@ export function buildBulkDeleteL10n(): L10nMap {
     statusFree: vscode.l10n.t('free'),
     statusHeld: vscode.l10n.t('held: {0}'),
     detailHeld: vscode.l10n.t('Held by'),
+    lockedSelection: vscode.l10n.t('Delete locked — held by objects that are not selected: {0}. Select them too, or untick the row.'),
     usageOpen: vscode.l10n.t('show all'),
     usageOpenTitle: vscode.l10n.t('Open the usage view for this object'),
     dynamicDataSourceWarning: vscode.l10n.t('These processes set their data source from a variable, so it cannot be resolved here: {0}'),

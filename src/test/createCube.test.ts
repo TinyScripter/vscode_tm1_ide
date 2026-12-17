@@ -23,7 +23,6 @@ import { apiRequest } from '../tm1Rest/client';
 import { getServerConfig } from '../commands/serverManager';
 import { fetchNames, invalidateCache } from '../providers/fetchNames';
 import {
-  validateCubeName,
   validateCubeDims,
   buildCubeBody,
   submitCubeCreate,
@@ -39,28 +38,6 @@ beforeEach(() => {
   vi.mocked(invalidateCache).mockReset();
   (vscode.window as any).showErrorMessage = vi.fn().mockResolvedValue(undefined);
   (vscode.window as any).showInformationMessage = vi.fn().mockResolvedValue(undefined);
-});
-
-describe('validateCubeName', () => {
-  it('rejects empty / whitespace', () => {
-    expect(validateCubeName('', [])).toBeTruthy();
-    expect(validateCubeName('   ', [])).toBeTruthy();
-  });
-
-  it('rejects non-letter start + bad chars', () => {
-    expect(validateCubeName('1Bad', [])).toBeTruthy();
-    expect(validateCubeName('Bad-Name', [])).toBeTruthy();
-    expect(validateCubeName("Bad'", [])).toBeTruthy();
-  });
-
-  it('rejects duplicate (case-insensitive)', () => {
-    expect(validateCubeName('Sales', ['SALES'])).toBeTruthy();
-  });
-
-  it('accepts valid', () => {
-    expect(validateCubeName('Sales', [])).toBeUndefined();
-    expect(validateCubeName('My_Cube 2', [])).toBeUndefined();
-  });
 });
 
 describe('validateCubeDims', () => {

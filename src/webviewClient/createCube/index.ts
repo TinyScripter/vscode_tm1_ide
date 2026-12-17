@@ -85,10 +85,23 @@ function move(delta: number): void {
   render();
 }
 
+/** The host's verdict on the name as typed; cleared on every keystroke until it answers again. */
+let nameCheck: { name: string; error?: string; warning?: string } | undefined;
+let nameTimer: ReturnType<typeof setTimeout> | undefined;
+
 function revalidate(): void {
   const name = nameInput.value.trim();
-  errBox.textContent = name && selected.length < 2 ? T.minDims : '';
-  submitBtn.disabled = !name || selected.length < 2;
+  const check = nameCheck?.name === name ? nameCheck : undefined;
+  errBox.textContent = check?.error ?? (name && selected.length < 2 ? T.minDims : '') ?? '';
+  if (!errBox.textContent && check?.warning) { errBox.textContent = check.warning; }
+  submitBtn.disabled = !name || selected.length < 2 || !!check?.error;
+}
+
+function onNameInput(): void {
+  revalidate();
+  if (nameTimer) { clearTimeout(nameTimer); }
+  const name = nameInput.value.trim();
+  if (name) { nameTimer = setTimeout(() => vscode.postMessage({ type: 'checkName', name }), 300); }
 }
 
 byId('add').addEventListener('click', () => addSelected(activeAvail));
@@ -99,7 +112,7 @@ byId('cancel').addEventListener('click', () => vscode.postMessage({ type: 'cance
 submitBtn.addEventListener('click', () => {
   vscode.postMessage({ type: 'submit', name: nameInput.value.trim(), dimensions: selected });
 });
-nameInput.addEventListener('input', revalidate);
+nameInput.addEventListener('input', onNameInput);
 // Enter in the name field creates the cube — via the button, so that the
 // check (name + at least two dimensions) still comes first.
 nameInput.addEventListener('keydown', (e) => {
@@ -126,6 +139,9 @@ window.addEventListener('message', (event: MessageEvent<HostToWebview>) => {
   const msg = event.data;
   if (msg && msg.type === 'validationError') {
     errBox.textContent = msg.message;
+  } else if (msg && msg.type === 'nameCheck') {
+    nameCheck = msg;
+    revalidate();
   }
 });
 

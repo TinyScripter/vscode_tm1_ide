@@ -11,11 +11,11 @@ import { emptyUsage, choresOf } from '../../webviews/bulkDeletePure';
 import { rowLabel, qualifiedLabel } from '../../webviews/bulkObjectsPure';
 import type { ObjKind } from '../../utils/objectKinds';
 import type { BulkRow, DeleteItem, UsageResult } from '../../webviewClient/bulkDelete/protocol';
-import { deleteCube, deleteView } from '../../tm1Rest/cubeApi';
-import { deleteDimension, fetchDimensionCubeNames } from '../../tm1Rest/dimensionApi';
-import { deleteProcess } from '../../tm1Rest/processApi';
-import { deleteChore } from '../../tm1Rest/choreApi';
-import { deleteSubset } from '../../tm1Rest/subsetApi';
+import { fetchDimensionCubeNames } from '../../tm1Rest/dimensionApi';
+import { batchRequests, batchError, type BatchItem } from '../../tm1Rest/batch';
+import { encodeODataKey } from '../../utils/odataKey';
+import { ERR_CONTEXT } from '../../utils/errContext';
+import { errMsg } from '../../utils/errMsg';
 import { getOrBuildIndex } from '../../references/referenceIndexService';
 import { subsetKey } from '../../references/referenceIndex';
 import type { DataSourceScope, ProcessDataSourceInfo, ViewRef } from '../../references/referenceTypes';
@@ -224,22 +224,49 @@ export async function loadUsage(
   return { usage: out, incomplete, dynamicDataSources: dynamicFor(idx, rows) };
 }
 
-/** The actual delete call per kind. */
-export async function deleteOne(item: DeleteItem, cfg: Tm1Config): Promise<void> {
+/** The DELETE request per kind and the context its error text starts with. */
+function deleteRequest(item: DeleteItem): { req: BatchItem; context?: string } {
+  const k = encodeODataKey;
   switch (item.kind) {
-    case 'cube':      return deleteCube(cfg, item.name);
-    // No custom `errorMsg`: `assertOk` appends the OData message, and that
-    // names the blocking cube.
-    case 'dimension': return deleteDimension(cfg, item.name);
-    case 'process':   return deleteProcess(cfg, item.name);
-    case 'chore':     return deleteChore(cfg, item.name);
+    case 'cube':      return { req: { method: 'DELETE', url: `Cubes('${k(item.name)}')` } };
+    // No custom context: the OData message names the blocking cube.
+    case 'dimension': return { req: { method: 'DELETE', url: `Dimensions('${k(item.name)}')` } };
+    case 'process':   return { req: { method: 'DELETE', url: `Processes('${k(item.name)}')` }, context: ERR_CONTEXT.processDelete };
+    case 'chore':     return { req: { method: 'DELETE', url: `Chores('${k(item.name)}')` }, context: ERR_CONTEXT.choreDelete };
     // Public only: the page does not list `PrivateViews`/`PrivateSubsets`.
     case 'view':
-      return deleteView(cfg, item.parent ?? '', item.name, false,
-        undefined, vscode.l10n.t('Could not delete View'));
-    case 'subset':
-      await deleteSubset(cfg, item.parent ?? '', item.hierarchy ?? item.parent ?? '',
-        item.name, false, vscode.l10n.t('Subset could not be deleted'));
-      return;
+      return { req: { method: 'DELETE', url: `Cubes('${k(item.parent ?? '')}')/Views('${k(item.name)}')` },
+        context: vscode.l10n.t('Could not delete View') };
+    case 'subset': {
+      const dim = item.parent ?? '';
+      return { req: { method: 'DELETE', url: `Dimensions('${k(dim)}')/Hierarchies('${k(item.hierarchy ?? dim)}')/Subsets('${k(item.name)}')` },
+        context: vscode.l10n.t('Subset could not be deleted') };
+    }
   }
+}
+
+/**
+ * Deletes `items` in their order over `$batch`, one batch per run of the same
+ * kind. Per item: undefined when deleted, else the reason. A subset that is
+ * already gone counts as deleted, as it did for the lone delete.
+ *
+ * One batch per kind, because on v12 an item does not see what earlier items
+ * of the same batch did: cube and its dimensions in one batch answered
+ * `[204, 400, 400]` (DimensionIsBeingUsedByCube, 3 of 3 runs on 12.5.9), v11
+ * `[204, 204, 204]`. A following batch sees the previous one.
+ */
+export async function deleteMany(items: readonly DeleteItem[], cfg: Tm1Config): Promise<Array<string | undefined>> {
+  const plan = items.map(deleteRequest);
+  const res: Awaited<ReturnType<typeof batchRequests>> = [];
+  for (let from = 0; from < items.length;) {
+    let to = from + 1;
+    while (to < items.length && items[to].kind === items[from].kind) { to++; }
+    res.push(...await batchRequests(cfg, plan.slice(from, to).map(p => p.req)));
+    from = to;
+  }
+  return res.map((r, i) => {
+    if (r.statusCode === 404 && items[i].kind === 'subset') { return undefined; }
+    const err = batchError(r, plan[i].context ?? '');
+    return err && errMsg(err);
+  });
 }

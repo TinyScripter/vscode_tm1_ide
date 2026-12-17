@@ -33,7 +33,8 @@ import type {
 } from '../webviewClient/bulkDelete/protocol';
 
 import { invalidateReferenceIndex } from '../references/referenceIndexService';
-import { loadUsage, deleteOne } from '../commands/bulk/bulkDeleteOps';
+import { loadUsage, deleteMany } from '../commands/bulk/bulkDeleteOps';
+import { BATCH_CHUNK } from '../tm1Rest/batch';
 import { Tm1TreeNode } from '../providers/tm1TreeNodes';
 import { invalidateCache } from '../providers/fetchNames';
 import { postTo } from './typedPost';
@@ -293,7 +294,9 @@ export class BulkDeletePanel {
     const detail = items.slice(0, 12).map(i => `• ${rowLabel(i)}`).join('\n')
       + (items.length > 12 ? `\n… +${items.length - 12}` : '');
     const answer = await vscode.window.showWarningMessage(
-      vscode.l10n.t('Really delete {0} objects? This cannot be undone.', String(items.length)),
+      items.length === 1
+        ? vscode.l10n.t('Really delete 1 object? This cannot be undone.')
+        : vscode.l10n.t('Really delete {0} objects? This cannot be undone.', String(items.length)),
       { modal: true, detail },
       DELETE,
     );
@@ -312,32 +315,34 @@ export class BulkDeletePanel {
       title: vscode.l10n.t('TM1: Deleting {0} objects…', String(items.length)),
       cancellable: true,
     }, async (progress, token) => {
-      let done = 0;
-      for (const item of items) {
-        done++;
+      // One `$batch` round trip per slice and kind; cancel and progress act per slice.
+      for (let i = 0; i < items.length; i += BATCH_CHUNK) {
+        const slice = items.slice(i, i + BATCH_CHUNK);
         // Cancel does NOT mean done: what is still standing counts as
         // skipped, otherwise the report names more deletions than there were.
         if (token.isCancellationRequested) {
-          outcomes.push({ ...item, ok: true, skipped: true });
+          outcomes.push(...slice.map(item => ({ ...item, ok: true, skipped: true })));
           continue;
         }
         progress.report({
-          message: `${rowLabel(item)} (${done}/${items.length})`,
-          increment: 100 / items.length,
+          message: `${rowLabel(slice[0])} (${i + slice.length}/${items.length})`,
+          increment: (100 * slice.length) / items.length,
         });
-        try {
-          await deleteOne(item, cfg);
-          outcomes.push({ ...item, ok: true });
-          // Only on success: a panel for an object that is still standing belongs
-          // open.
-          BulkDeletePanel.afterDelete(item, cfg, serverId);
-        } catch (err) {
-          // No exit on an ERROR: otherwise the selection hangs half
-          // deleted in the air, and which half, one would have to guess. The
-          // user's cancel above is something else — that one is intended.
-          outcomes.push({ ...item, ok: false, reason: errMsg(err) });
-        }
-        touchedKinds.add(item.kind);
+        // No exit on an ERROR: otherwise the selection hangs half deleted in
+        // the air, and which half, one would have to guess. The user's cancel
+        // above is something else — that one is intended.
+        const reasons = await deleteMany(slice, cfg);
+        slice.forEach((item, k) => {
+          const reason = reasons[k];
+          if (reason === undefined) {
+            outcomes.push({ ...item, ok: true });
+            // Only on success: a panel for an object that is still standing belongs open.
+            BulkDeletePanel.afterDelete(item, cfg, serverId);
+          } else {
+            outcomes.push({ ...item, ok: false, reason });
+          }
+          touchedKinds.add(item.kind);
+        });
       }
     });
 

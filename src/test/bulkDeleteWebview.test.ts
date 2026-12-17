@@ -5,8 +5,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
 
-const deleteCube = vi.fn(async () => { /* success */ });
-const deleteProcess = vi.fn(async () => { /* success */ });
+/** Answers every DELETE of a `$batch` with 204. */
+const batchRequests = vi.fn(async (_c: unknown, items: Array<{ url: string }>) => items.map(() => ({ statusCode: 204, body: '' })));
 const listCubes = vi.fn(async () => [] as Array<{ Name: string }>);
 const listProcesses = vi.fn(async () => [] as Array<{ Name: string }>);
 const listChores = vi.fn(async () => [] as Array<{ Name: string }>);
@@ -14,18 +14,14 @@ const listDimensionNames = vi.fn(async () => [] as string[]);
 
 vi.mock('../tm1Rest/cubeApi', () => ({
   listCubes: (...a: unknown[]) => listCubes(...(a as [])),
-  deleteCube: (...a: unknown[]) => deleteCube(...(a as [])),
-  deleteView: vi.fn(async () => { /* unused */ }),
 }));
 vi.mock('../tm1Rest/processApi', () => ({
   listProcesses: (...a: unknown[]) => listProcesses(...(a as [])),
-  deleteProcess: (...a: unknown[]) => deleteProcess(...(a as [])),
 }));
 vi.mock('../tm1Rest/choreApi', () => ({
   listChores: (...a: unknown[]) => listChores(...(a as [])),
-  deleteChore: vi.fn(async () => { /* unused */ }),
 }));
-vi.mock('../tm1Rest/subsetApi', () => ({ deleteSubset: vi.fn(async () => { /* unused */ }) }));
+vi.mock('../tm1Rest/batch', async (orig) => ({ ...(await orig<object>()), batchRequests: (...a: unknown[]) => batchRequests(...(a as [never, never])) }));
 vi.mock('../tm1Rest/client', () => ({ apiRequest: vi.fn() }));
 vi.mock('../providers/fetchNames', () => ({ invalidateCache: vi.fn() }));
 
@@ -84,8 +80,7 @@ describe('follow-up work after a successful bulk delete', () => {
 
   beforeEach(() => {
     seen.length = 0;
-    deleteCube.mockClear();
-    deleteProcess.mockClear();
+    batchRequests.mockClear();
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue('Delete' as never);
     BulkDeletePanel.initialize({ fsPath: '/x' } as never, () => { /* no tree */ },
       (item, _c, serverId) => { seen.push({ item, serverId }); });
@@ -99,9 +94,20 @@ describe('follow-up work after a successful bulk delete', () => {
       .toEqual(['process:Load:srv1', 'cube:Sales:srv1']);
   });
 
+  // v12 does not let a batch item see earlier items: cube and its dimension in one
+  // batch left the dimension standing (nightly check 2026-12-14). One batch per kind.
+  it('sends cubes and dimensions in separate batches, cubes first', async () => {
+    batchRequests.mockClear();
+    await send({ type: 'delete', items: [
+      { kind: 'cube', name: 'Sales' }, { kind: 'dimension', name: 'Region' }, { kind: 'dimension', name: 'Month' },
+    ] });
+    expect(batchRequests.mock.calls.map(([, items]) => items.map(i => i.url)))
+      .toEqual([["Cubes('Sales')"], ["Dimensions('Region')", "Dimensions('Month')"]]);
+  });
+
   it('does NOT report what the server rejected', async () => {
     // The panel of an object that still stands belongs open.
-    deleteCube.mockRejectedValueOnce(new Error('HTTP 409'));
+    batchRequests.mockResolvedValueOnce([{ statusCode: 409, body: '' }]);
     await send({ type: 'delete', items: [{ kind: 'cube', name: 'Sales' }] });
     expect(seen).toEqual([]);
   });

@@ -48,6 +48,18 @@ describe('element/dim read builtins', () => {
     expect(call('ElementWeight', ['Konten', '', 'Total', 'X'])).toBe(0);
   });
 
+  it('reads the edge weight when the fixture carries one (E2E 615: weight 2)', () => {
+    const f = emptyFixtures();
+    f.dimensions.set('D', [
+      { name: 'Tot', level: 1, children: ['M1', 'M2'], weights: [1, 2] },
+      { name: 'M1', level: 0 },
+      { name: 'M2', level: 0 },
+    ]);
+    expect(findBuiltin('ELWEIGHT')!.invoke(['D', 'Tot', 'M2'], f)).toBe(2);
+    expect(findBuiltin('ELWEIGHT')!.invoke(['D', 'Tot', 'X'], f)).toBe(0);
+    expect(findBuiltin('ElementWeight')!.invoke(['D', '', 'Tot', 'M2'], f)).toBe(2);
+  });
+
   it('ElementAttrS/N', () => {
     // Hierarchy as the second parameter, mandatory — the three-argument form is called
     // `ATTRS`/`ATTRN` (measured live on 11.8 with a compile probe, 2026-08-12).
@@ -62,7 +74,9 @@ describe('element/dim read builtins', () => {
     expect(call('ELPAR', ['Konten', 'A', 1])).toBe('Total');
     expect(call('ELPARN', ['Konten', 'A'])).toBe(1);
     expect(call('ELWEIGHT', ['Konten', 'Total', 'A'])).toBe(1);
-    expect(call('ELISPAR', ['Konten', 'A', 'Total'])).toBe(1);
+    // Parent first, as TM1 reads it (E2E 615): ELISPAR(d,'Tot','M1') = 1.
+    expect(call('ELISPAR', ['Konten', 'Total', 'A'])).toBe(1);
+    expect(call('ELISPAR', ['Konten', 'A', 'Total'])).toBe(0);
     expect(call('DNLEV', ['Konten'])).toBe(2);
     expect(call('ATTRS', ['Konten', 'A', 'Desc'])).toBe('Alpha');
     expect(call('ATTRN', ['Konten', 'A', 'Num'])).toBe(42);

@@ -51,7 +51,7 @@
       "subsetattrnl",
       {
         "name": "SubsetAttrNL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {
@@ -78,7 +78,7 @@
       "subsetattrsl",
       {
         "name": "SubsetAttrSL",
-        "minParams": 4,
+        "minParams": 3,
         "maxParams": 4,
         "params": [
           {

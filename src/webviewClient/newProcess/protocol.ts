@@ -26,6 +26,21 @@ export interface WizardFinish {
   variables: WizardVar[];
 }
 
+/** The data-source fields of `finish`, also what a template pre-fills. */
+export type WizardDsFields = Omit<WizardFinish, 'name' | 'templateId' | 'params' | 'variables'>;
+
+/**
+ * What a template puts into the wizard steps (E2E editor-F4). `ds` is null when
+ * the wizard does not offer the template's data-source type; the step then
+ * stays as it is and shows `unknownDsType`.
+ */
+export interface WizardPrefill {
+  params: WizardParam[];
+  variables: WizardVar[];
+  ds: WizardDsFields | null;
+  unknownDsType?: string;
+}
+
 export type WebviewToHost =
   | { command: 'cancel' }
   | { command: 'getViews'; cube: string }
@@ -44,5 +59,8 @@ export interface NewProcessBootstrap {
     nameRequired: string; description: string; paramDup: string;
     varsFromCube: string; varsEnterCube: string; varsCubeHint: string;
     varsSubset: string; varsSqlHint: string; varsAscii: string; varsNone: string;
+    dsNotPrefilled: string;
   };
+  /** Template id to pre-fill; the empty process ('') has none. */
+  prefills: Record<string, WizardPrefill>;
 }

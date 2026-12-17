@@ -222,10 +222,14 @@ describe('handleAsciiPreview', () => {
    * process pointing at a v11 Windows path).
    */
   it('surfaces the server error when the preview process aborts', async () => {
-    vi.mocked(apiRequest).mockImplementation(((method: string, url: string) => {
-      if (method === 'POST') { return Promise.resolve({ statusCode: 201, body: '{"ProcessExecuteStatusCode":"Aborted"}' }); }
-      if (url === 'ErrorLogFiles') {
-        return Promise.resolve({ statusCode: 200, body: JSON.stringify({ value: [{ Filename: 'TM1ProcessError_20260726074849_41623148_}tm1ide_dspreview.log' }] }) });
+    let runName = '';
+    vi.mocked(apiRequest).mockImplementation(((method: string, url: string, body?: string) => {
+      if (method === 'POST') {
+        runName = (JSON.parse(body ?? '{}') as { Process: { Name: string } }).Process.Name;
+        return Promise.resolve({ statusCode: 201, body: '{"ProcessExecuteStatusCode":"Aborted"}' });
+      }
+      if (url.startsWith('ErrorLogFiles?')) {
+        return Promise.resolve({ statusCode: 200, body: JSON.stringify({ value: [{ Filename: `TM1ProcessError_20260726074849_41623148_${runName}.log` }] }) });
       }
       if (url.startsWith('ErrorLogFiles(')) {
         return Promise.resolve({ statusCode: 200, body: 'Error: Prolog procedure line (0): Unable to open data source "C:\\nope.txt".' });

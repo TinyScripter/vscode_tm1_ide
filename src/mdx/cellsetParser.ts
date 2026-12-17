@@ -38,9 +38,14 @@ export function parseCellset(json: ODataCellset): CellsetTable {
   const axes = json.Axes ?? [];
   const colsAxis = axes[0];
   const cols = colsAxis?.Tuples?.length ?? 0;
-  // Axes layout by TM1 convention: [0]=Columns, [1]=Rows, [2]=Title (when ROWS present)
-  // If only 2 axes: [1] is the Title axis (no ROWS in MDX).
-  const hasRows = axes.length >= 3;
+  // Axes: [0]=Columns, [1]=Rows, [2]=Title. TM1 sends no title axis when every
+  // dimension sits on COLUMNS/ROWS, and the axis `Ordinal` does not tell the cases
+  // apart: a title axis after COLUMNS only also carries Ordinal 1 (v11 + v12,
+  // scripts/live/cellsetAxisOrdinalProbe.js, 2026-12-12). A title axis always holds
+  // exactly one tuple, so two axes with any other count on [1] mean ROWS.
+  // shortcut: a ROWS set of exactly one tuple on a fully placed cube still reads as
+  // title — same cells, only the label moves; parse the MDX if that ever matters.
+  const hasRows = axes.length >= 3 || (axes.length === 2 && (axes[1].Tuples?.length ?? 0) !== 1);
   const rowsAxis = hasRows ? axes[1] : undefined;
   const titleAxis = hasRows ? axes[2] : axes[1];
   const rows = rowsAxis ? (rowsAxis.Tuples?.length ?? 0) : 1;

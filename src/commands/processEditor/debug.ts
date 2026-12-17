@@ -183,7 +183,7 @@ async function advanceToPausableStop(
   for (;;) {
     if (frames.length === 0) {
       dbgLog(`[pause] empty call stack on ${currentKey} → session ended`);
-      endSessionAllPanels(session, 'Beendet', undefined, currentKey);
+      endSessionAllPanels(session, vscode.l10n.t('Finished'), undefined, currentKey);
       return null;
     }
     const top = frames[0];
@@ -355,7 +355,7 @@ export async function handleDebugStart(
       // so they don't stare at a silent editor wondering what happened.
       const finalStatus = state.executeStatus ?? state.status;
       const errorLog = state.errorLog;
-      const niceStatus = String(finalStatus || 'Beendet');
+      const niceStatus = String(finalStatus || vscode.l10n.t('Finished'));
       if (errorLog && String(errorLog).trim() !== '') {
         vscode.window.showErrorMessage(vscode.l10n.t('Debug finished: {0}. {1}', niceStatus, errorLog));
       } else {

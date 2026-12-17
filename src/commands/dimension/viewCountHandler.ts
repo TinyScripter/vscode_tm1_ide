@@ -2,6 +2,7 @@ import { fetchViewCount } from '../../tm1Rest/dimensionElementsApi';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
 import type { HostToWebview, WebviewToHost } from '../../webviewClient/dimensionBrowser/protocol';
 import { answerOrError } from './viewAnswer';
+import { storedSetTotal } from './viewRowsHandler';
 
 /** The request, straight from the protocol — no hand copy sitting next to it. */
 export type FetchViewCountMsg = Extract<WebviewToHost, { type: 'fetchViewCount' }>;
@@ -24,13 +25,18 @@ export async function handleFetchViewCount(
   msg: FetchViewCountMsg,
   config: Tm1Config,
   post: (m: ViewCountAnswer) => void,
+  /** The panel: when it is storing this very set, its total comes from there. */
+  owner?: object,
 ): Promise<void> {
   await answerOrError<ViewCountAnswer>(
-    async () => ({
-      type: 'viewCount', requestId: msg.requestId,
-      dimName: msg.dimName, hierName: msg.hierName,
-      ok: true, total: await fetchViewCount(msg.mdx, config),
-    }),
+    async () => {
+      const stored = owner && await storedSetTotal(owner, msg.mdx);
+      return {
+        type: 'viewCount', requestId: msg.requestId,
+        dimName: msg.dimName, hierName: msg.hierName,
+        ok: true, total: stored ?? await fetchViewCount(msg.mdx, config),
+      };
+    },
     (message) => ({
       type: 'viewCount', requestId: msg.requestId,
       dimName: msg.dimName, hierName: msg.hierName, ok: false, message,

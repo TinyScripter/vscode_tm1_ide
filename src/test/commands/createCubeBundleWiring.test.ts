@@ -48,6 +48,7 @@ function load(dimensions: string[]) {
   const byId = (id: string): FakeEl => { if (!els.has(id)) { els.set(id, fakeEl(id)); } return els.get(id)!; };
   const docListeners: Record<string, Listener[]> = {};
   const posted: unknown[] = [];
+  const timers: Array<() => void> = [];
   let onMessage: Listener = () => { /* replaced */ };
   const sandbox = {
     document: {
@@ -57,6 +58,9 @@ function load(dimensions: string[]) {
     },
     window: { addEventListener: (t: string, fn: Listener) => { if (t === 'message') { onMessage = fn; } } },
     acquireVsCodeApi: () => ({ postMessage: (m: unknown) => posted.push(m) }),
+    // The name check waits 300 ms; the test runs the pending timer by hand.
+    setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
+    clearTimeout: (id: number) => { timers[id - 1] = () => { /* cleared */ }; },
   };
   createContext(sandbox);
   runInContext(globalsScript[0], sandbox);
@@ -64,7 +68,7 @@ function load(dimensions: string[]) {
     'src/webviewClient/createCube/index.ts',
     'src/webviewClient/createCube/protocol.ts',
   ]), sandbox, { filename: 'createCube.js' });
-  return { byId, posted, onMessage: (data: unknown) => onMessage({ data }) };
+  return { byId, posted, timers, onMessage: (data: unknown) => onMessage({ data }) };
 }
 
 /** Double-click the list entry with this text. */
@@ -90,7 +94,23 @@ describe('New Cube bundle', () => {
     dbl(byId('dimList'), 'Year');
     expect(byId('submit').disabled).toBe(false);
     byId('submit').click();
-    expect(posted).toEqual([{ type: 'submit', name: 'Sales', dimensions: ['Region', 'Year'] }]);
+    expect(posted.filter((m) => (m as { type: string }).type === 'submit'))
+      .toEqual([{ type: 'submit', name: 'Sales', dimensions: ['Region', 'Year'] }]);
+  });
+
+  it('asks the host about the name after typing, and an error blocks Create', () => {
+    const { byId, posted, timers, onMessage } = load(['Year', 'Region']);
+    dbl(byId('dimList'), 'Year');
+    dbl(byId('dimList'), 'Region');
+    byId('cubeName').value = 'a/b';
+    fire(byId('cubeName'), 'input');
+    timers.forEach((fn) => fn());
+    expect(posted).toEqual([{ type: 'checkName', name: 'a/b' }]);
+    onMessage({ type: 'nameCheck', name: 'a/b', error: 'bad name' });
+    expect(byId('err').textContent).toBe('bad name');
+    expect(byId('submit').disabled).toBe(true);
+    onMessage({ type: 'nameCheck', name: 'a/b', warning: 'only a hint' });
+    expect(byId('submit').disabled).toBe(false);
   });
 
   it('sends dimension names raw — an & is not turned into &amp;', () => {

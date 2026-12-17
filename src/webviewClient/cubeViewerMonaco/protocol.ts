@@ -101,6 +101,8 @@ export interface ViewRef {
 
 // ── Host → Webview ──────────────────────────────────────────────
 export type HostToWebview =
+  /** The user chose "Load all rows" for a partial CSV export: fetch the missing pages, then export. */
+  | { type: 'exportLoadAll' }
   /**
    * "Give me your state": the workbench asks when saving.
    *
@@ -145,14 +147,6 @@ export type HostToWebview =
       isMdx?: boolean;
       mdx?: string | null;
       initialMdx?: string | null;
-       /**
-        * `true` = EXECUTE the expression instead of showing it for editing.
-        *
-        * The default remains "edit": `newMdxViewCommand` hands in a
-        * template, whereas restoring a workbench hands in the state the
-        * window last showed.
-        */
-      initialMdxRun?: boolean;
       /** Restored curated context-dim restrictions (dim → subset + active member)
        *  read back from a saved native view. Only multi-element restrictions. */
       titleSubsets?: Record<string, TitleSubset> | null;
@@ -193,6 +187,10 @@ export type HostToWebview =
   // then clears the undo stack as before (defect 2, fix wave 2026-08-12).
   // `reqId` is always set: a reply without one belongs to no request.
   | { type: 'cellData'; matrix: MatrixData; reqId: number; keepUndo?: boolean }
+  /** Deleted title elements were replaced (E2E w-conc-F5): later refreshes send these. */
+  | { type: 'titlesReplaced'; titles: Record<string, string> }
+  /** The user kept a colleague's newer value: the undo step goes back on the stack. */
+  | { type: 'undoCancelled'; ri: number; ci: number }
   | {
       type: 'cellEditResult';
       ri: number;
@@ -308,7 +306,8 @@ export type WebviewToHost =
     }
   /** Refresh button: the next `refreshData`/`runInlineMdx` reads picklists from the server again. */
   | { type: 'reloadPicklists' }
-  | { type: 'exportCsv'; csv: string; cubeName: string }
+  /** `loadedRows`/`totalRows` only when a paged view is not fully loaded: the host asks first. */
+  | { type: 'exportCsv'; csv: string; cubeName: string; loadedRows?: number; totalRows?: number }
   | { type: 'switchView'; viewName: string; isPrivate: boolean; reqId: number }
   | {
       type: 'saveView';
@@ -341,6 +340,8 @@ export type WebviewToHost =
        *  TM1's uninformative 285 error and appends the allowed values to the
        *  rejection message (`classifyWriteError`). */
       picklistDef?: string | null;
+      /** Set by Ctrl+Z: the value this undo expects the cell to still hold (E2E w-conc-F3). */
+      undoExpect?: number | string;
     }
   | {
       type: 'spread';

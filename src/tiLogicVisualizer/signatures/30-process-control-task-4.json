@@ -5,19 +5,27 @@
       "addinfocuberestriction",
       {
         "name": "AddInfoCubeRestriction",
-        "minParams": 3,
-        "maxParams": 3,
+        "minParams": 5,
+        "maxParams": 5,
         "params": [
           {
-            "name": "CubeName",
+            "name": "CharactName",
             "type": "string"
           },
           {
-            "name": "User",
+            "name": "Sign",
             "type": "string"
           },
           {
-            "name": "Access",
+            "name": "CompOperator",
+            "type": "string"
+          },
+          {
+            "name": "LowValue",
+            "type": "string"
+          },
+          {
+            "name": "HighValue",
             "type": "string"
           }
         ],
@@ -29,14 +37,9 @@
       "allowexternalrequests",
       {
         "name": "AllowExternalRequests",
-        "minParams": 1,
-        "maxParams": 1,
-        "params": [
-          {
-            "name": "Allow",
-            "type": "numeric"
-          }
-        ],
+        "minParams": 0,
+        "maxParams": 0,
+        "params": [],
         "returnType": "void",
         "deprecatedInV12": true
       }
@@ -45,15 +48,19 @@
       "associatecamidtogroup",
       {
         "name": "AssociateCAMIDToGroup",
-        "minParams": 2,
-        "maxParams": 2,
+        "minParams": 3,
+        "maxParams": 3,
         "params": [
+          {
+            "name": "GroupName",
+            "type": "string"
+          },
           {
             "name": "CAMID",
             "type": "string"
           },
           {
-            "name": "Group",
+            "name": "CAMIDDisplayValue",
             "type": "string"
           }
         ],
@@ -93,9 +100,14 @@
       "batchupdatefinish",
       {
         "name": "BatchUpdateFinish",
-        "minParams": 0,
-        "maxParams": 0,
-        "params": [],
+        "minParams": 1,
+        "maxParams": 1,
+        "params": [
+          {
+            "name": "SaveChanges",
+            "type": "numeric"
+          }
+        ],
         "returnType": "void",
         "deprecatedInV12": true
       }
@@ -104,9 +116,14 @@
       "batchupdatefinishwait",
       {
         "name": "BatchUpdateFinishWait",
-        "minParams": 0,
-        "maxParams": 0,
-        "params": [],
+        "minParams": 1,
+        "maxParams": 1,
+        "params": [
+          {
+            "name": "SaveChanges",
+            "type": "numeric"
+          }
+        ],
         "returnType": "void",
         "deprecatedInV12": true
       }
@@ -130,7 +147,7 @@
         "maxParams": "__INFINITY__",
         "params": [
           {
-            "name": "CGName",
+            "name": "PromptName",
             "type": "string"
           },
           {
@@ -150,8 +167,8 @@
         "maxParams": 1,
         "params": [
           {
-            "name": "CGName",
-            "type": "string"
+            "name": "Index",
+            "type": "numeric"
           }
         ],
         "returnType": "string",
@@ -162,14 +179,9 @@
       "cgpromptsize",
       {
         "name": "CGPromptSize",
-        "minParams": 1,
-        "maxParams": 1,
-        "params": [
-          {
-            "name": "CGName",
-            "type": "string"
-          }
-        ],
+        "minParams": 0,
+        "maxParams": 0,
+        "params": [],
         "returnType": "numeric",
         "deprecatedInV12": true
       }
@@ -178,19 +190,23 @@
       "createhierarchybyattribute",
       {
         "name": "CreateHierarchyByAttribute",
-        "minParams": 3,
-        "maxParams": 3,
+        "minParams": 2,
+        "maxParams": 4,
         "params": [
           {
             "name": "DimName",
             "type": "string"
           },
           {
-            "name": "HierName",
+            "name": "AttrName",
             "type": "string"
           },
           {
-            "name": "AttrName",
+            "name": "EmptyParent",
+            "type": "string"
+          },
+          {
+            "name": "RootName",
             "type": "string"
           }
         ],
@@ -202,19 +218,27 @@
       "cubedatareservationacquire",
       {
         "name": "CubeDataReservationAcquire",
-        "minParams": 3,
-        "maxParams": "__INFINITY__",
+        "minParams": 4,
+        "maxParams": 5,
         "params": [
           {
             "name": "CubeName",
             "type": "string"
           },
           {
-            "name": "Elem1",
+            "name": "User",
             "type": "string"
           },
           {
-            "name": "ElemN",
+            "name": "bForce",
+            "type": "numeric"
+          },
+          {
+            "name": "Address",
+            "type": "string"
+          },
+          {
+            "name": "AddressDelimiter",
             "type": "string"
           }
         ],
@@ -227,18 +251,22 @@
       {
         "name": "CubeDataReservationGet",
         "minParams": 3,
-        "maxParams": "__INFINITY__",
+        "maxParams": 4,
         "params": [
+          {
+            "name": "Index",
+            "type": "numeric"
+          },
           {
             "name": "CubeName",
             "type": "string"
           },
           {
-            "name": "Elem1",
+            "name": "User",
             "type": "string"
           },
           {
-            "name": "ElemN",
+            "name": "AddressDelimiter",
             "type": "string"
           }
         ],
@@ -250,19 +278,27 @@
       "cubedatareservationgetconflicts",
       {
         "name": "CubeDataReservationGetConflicts",
-        "minParams": 3,
-        "maxParams": "__INFINITY__",
+        "minParams": 4,
+        "maxParams": 5,
         "params": [
+          {
+            "name": "Index",
+            "type": "numeric"
+          },
           {
             "name": "CubeName",
             "type": "string"
           },
           {
-            "name": "Elem1",
+            "name": "User",
             "type": "string"
           },
           {
-            "name": "ElemN",
+            "name": "Address",
+            "type": "string"
+          },
+          {
+            "name": "AddressDelimiter",
             "type": "string"
           }
         ],
@@ -275,18 +311,22 @@
       {
         "name": "CubeDataReservationRelease",
         "minParams": 3,
-        "maxParams": "__INFINITY__",
+        "maxParams": 4,
         "params": [
           {
             "name": "CubeName",
             "type": "string"
           },
           {
-            "name": "Elem1",
+            "name": "User",
             "type": "string"
           },
           {
-            "name": "ElemN",
+            "name": "Address",
+            "type": "string"
+          },
+          {
+            "name": "AddressDelimiter",
             "type": "string"
           }
         ],
@@ -298,11 +338,23 @@
       "cubedatareservationreleaseall",
       {
         "name": "CubeDataReservationReleaseAll",
-        "minParams": 1,
-        "maxParams": 1,
+        "minParams": 3,
+        "maxParams": 4,
         "params": [
           {
             "name": "CubeName",
+            "type": "string"
+          },
+          {
+            "name": "UserFilter",
+            "type": "string"
+          },
+          {
+            "name": "Address",
+            "type": "string"
+          },
+          {
+            "name": "AddressDelimiter",
             "type": "string"
           }
         ],
@@ -330,19 +382,47 @@
       "cubesetconnparams",
       {
         "name": "CubeSetConnParams",
-        "minParams": 3,
-        "maxParams": 3,
+        "minParams": 10,
+        "maxParams": 10,
         "params": [
           {
             "name": "CubeName",
             "type": "string"
           },
           {
-            "name": "Param",
+            "name": "ProviderName",
             "type": "string"
           },
           {
-            "name": "Value",
+            "name": "DataSourceLocation",
+            "type": "string"
+          },
+          {
+            "name": "DataSourceName",
+            "type": "string"
+          },
+          {
+            "name": "DataSourceCatalog",
+            "type": "string"
+          },
+          {
+            "name": "UserID",
+            "type": "string"
+          },
+          {
+            "name": "Password",
+            "type": "string"
+          },
+          {
+            "name": "SapClientID",
+            "type": "string"
+          },
+          {
+            "name": "SapClientLang",
+            "type": "string"
+          },
+          {
+            "name": "ProviderString",
             "type": "string"
           }
         ],
@@ -681,7 +761,7 @@
       "executecommand",
       {
         "name": "ExecuteCommand",
-        "minParams": 1,
+        "minParams": 2,
         "maxParams": 2,
         "params": [
           {
@@ -777,14 +857,9 @@
       "lockoff",
       {
         "name": "LockOff",
-        "minParams": 1,
-        "maxParams": 1,
-        "params": [
-          {
-            "name": "CubeName",
-            "type": "string"
-          }
-        ],
+        "minParams": 0,
+        "maxParams": 0,
+        "params": [],
         "returnType": "void",
         "deprecatedInV12": true
       }
@@ -793,14 +868,9 @@
       "lockon",
       {
         "name": "LockOn",
-        "minParams": 1,
-        "maxParams": 1,
-        "params": [
-          {
-            "name": "CubeName",
-            "type": "string"
-          }
-        ],
+        "minParams": 0,
+        "maxParams": 0,
+        "params": [],
         "returnType": "void",
         "deprecatedInV12": true
       }
@@ -844,22 +914,22 @@
           },
           {
             "name": "UseUNIXTime",
-            "type": "numeric"
+            "type": "string"
           },
           {
             "name": "FormatterStyle",
-            "type": "numeric"
+            "type": "string"
           },
           {
             "name": "FormatterType",
-            "type": "numeric"
+            "type": "string"
           },
           {
             "name": "TimeType",
-            "type": "numeric"
+            "type": "string"
           }
         ],
-        "returnType": "string",
+        "returnType": "numeric",
         "performanceNote": {
           "recommended": "prolog",
           "reason": "NewDateFormatter erzeugt ein Formatter-Objekt und sollte nur einmal im Prolog erstellt werden, nicht pro Datensatz."
@@ -954,12 +1024,16 @@
       "removecamidassociation",
       {
         "name": "RemoveCAMIDAssociation",
-        "minParams": 1,
-        "maxParams": 1,
+        "minParams": 2,
+        "maxParams": 2,
         "params": [
           {
             "name": "CAMID",
             "type": "string"
+          },
+          {
+            "name": "RemoveCAMID",
+            "type": "numeric"
           }
         ],
         "returnType": "void",
@@ -1034,7 +1108,7 @@
       "swapaliaswithprincipalname",
       {
         "name": "SwapAliasWithPrincipalName",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {

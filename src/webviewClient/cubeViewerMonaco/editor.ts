@@ -7,13 +7,15 @@
  * extension's cellEdit / spread message handlers expect the same payload.
  */
 
-import { state } from './state';
+import { state, type MatrixData } from './state';
+import { moveSelection, anchorCell } from './selection';
 import { getRefs, refreshTdClassByValue, showToast } from './dom';
 import { getL10n, fmt } from '../_shared/l10n';
 import {
   buildCoordinates, parseEditedValue, parseStringCellValue, parseSpreadToken, pickDefinitionForCell, undoStack,
 } from './pureBridge';
 import { buildPicklistOptions } from './picklistOptionsPure';
+import type { UndoEntry } from '../../cubeViewer/undoStack';
 import {
   sendCellEdit, sendResolvePicklist, sendFetchCellPicklist, sendSpread, getTitleAssignments,
 } from './actions';
@@ -109,8 +111,9 @@ function openFreeTextInput(
   activeEditor = { td, input, ri, ci, oldText, oldClass, initialVal: input.value };
 
   input.onkeydown = (ev) => {
-    if (ev.key === 'Enter')      { ev.preventDefault(); commitEdit(); }
-    else if (ev.key === 'Escape'){ ev.preventDefault(); cancelEdit(); }
+    // stopPropagation: the grid's window handlers must not see the key that ended the edit (it would open the next cell).
+    if (ev.key === 'Enter')      { ev.preventDefault(); ev.stopPropagation(); commitEdit(); moveSelection(1, 0); }
+    else if (ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); cancelEdit(); }
   };
   input.onblur = () => { commitEdit(); };
 }
@@ -159,8 +162,8 @@ function openSelectInput(
   let armedByMouse = false;
   select.onmousedown = () => { armedByMouse = true; };
   select.onkeydown = (ev) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); cancelEdit(); return; }
-    if (ev.key === 'Enter')  { ev.preventDefault(); commitEdit(); return; }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelEdit(); return; }
+    if (ev.key === 'Enter')  { ev.preventDefault(); ev.stopPropagation(); commitEdit(); moveSelection(1, 0); return; }
     armedByMouse = false;
   };
   select.onchange = () => { if (armedByMouse) commitEdit(); };
@@ -450,6 +453,100 @@ export function wireGridDblClick(): void {
   });
 }
 
+/**
+ * An open free-text editor across a grid re-render, keyed by the cell's row
+ * and column tuples, not only its ri/ci: refreshes and pages arrive while the
+ * user already types into the next cell (w-kbd-F2, Enter commits and moves
+ * down), and suppressed rows/columns can shift the indices after a write —
+ * a carried editor must then close, not write to a neighbour (review 2026-12-12).
+ */
+export interface KeptEditor { ri: number; ci: number; value: string; initialVal: string; row?: string[]; col?: string[] }
+
+/** Closes the editor before a re-render replaces its `<td>`; returns it for {@link reopenAfterRerender}. */
+export function closeEditorForRerender(): KeptEditor | null {
+  const ed = activeEditor;
+  const m = state.lastMatrix;
+  const kept = ed && ed.input?.tagName === 'INPUT'
+    ? { ri: ed.ri, ci: ed.ci, value: ed.input.value, initialVal: ed.initialVal, row: m?.rowTuples?.[ed.ri], col: m?.colTuples?.[ed.ci] }
+    : null;
+  cancelEdit();
+  return kept;
+}
+
+/** Re-opens a kept editor when its ri/ci still name the same cell in the re-rendered matrix. */
+export function reopenAfterRerender(k: KeptEditor | null): void {
+  if (!k || !sameCell(k.ri, k.ci, k.row, k.col, state.lastMatrix)) return;
+  reopenInput(k);
+}
+
+/** The refresh after an own write keeps the selection while its anchor names the same cell in `next`. */
+export function selectionSurvives(next: MatrixData): boolean {
+  const a = state.selectionAnchor;
+  const m = state.lastMatrix;
+  return !!a && sameCell(a.ri, a.ci, m?.rowTuples?.[a.ri], m?.colTuples?.[a.ci], next);
+}
+
+function sameCell(ri: number, ci: number, row: string[] | undefined, col: string[] | undefined, m: MatrixData | null | undefined): boolean {
+  return sameTuple(row, m?.rowTuples?.[ri]) && sameTuple(col, m?.colTuples?.[ci]);
+}
+
+function sameTuple(a: string[] | undefined, b: string[] | undefined): boolean {
+  return !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/**
+ * Re-opens a snapshotted free-text editor on the re-rendered cell. The refresh
+ * after a write lands while the user already types into the next cell
+ * (w-kbd-F2: Enter commits and moves down); without this the typed text was
+ * thrown away with the old `<td>`.
+ */
+function reopenInput(s: KeptEditor): void {
+  const td = getRefs().gridContainer.querySelector<HTMLTableCellElement>(`td[data-ri="${s.ri}"][data-ci="${s.ci}"]`);
+  if (!td || activeEditor) return;
+  openFreeTextInput(td, s.ri, s.ci, td.textContent ?? '', td.className);
+  const ed = currentEditor();
+  if (!ed?.input) return;
+  ed.input.value = s.value;
+  ed.initialVal = s.initialVal;
+  // Untouched: select all again, so typing replaces the value as it did before the re-render.
+  if (s.value === s.initialVal && ed.input.tagName === 'INPUT') { (ed.input as HTMLInputElement).select(); }
+}
+
+/** Read fresh: TypeScript keeps `activeEditor` narrowed to null after a guard, across the call that opens it. */
+function currentEditor(): ActiveEditor | null { return activeEditor; }
+
+const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+/**
+ * Keyboard use of the grid (E2E w-kbd-F2): arrows move the selection, F2 or
+ * Enter edits the selected cell, a digit or sign starts the edit with that
+ * character (Excel-like: it replaces the value). Only while focus is on the
+ * grid or nowhere, so toolbar fields and dialogs keep their keys.
+ */
+export function wireGridKeys(): void {
+  const grid = getRefs().gridContainer;
+  grid.tabIndex = 0;
+  window.addEventListener('keydown', (ev: KeyboardEvent) => {
+    if (activeEditor || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    // A dialog on top owns Enter and digits, even when focus fell back to <body>.
+    if (document.querySelector('[aria-modal="true"], .modal-overlay.visible')) return;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && !grid.contains(ae)) return;
+    const arrow = ev.shiftKey ? undefined : ARROWS[ev.key];
+    if (arrow) { ev.preventDefault(); moveSelection(arrow[0], arrow[1]); return; }
+    const td = anchorCell();
+    if (!td) return;
+    if (ev.key === 'F2' || (ev.key === 'Enter' && !ev.shiftKey)) { ev.preventDefault(); startEdit(td); return; }
+    if (/^[0-9+\-.,]$/.test(ev.key)) {
+      ev.preventDefault();
+      startEdit(td);
+      // A picklist cell opens a <select> (or waits for the host): the typed character has no place there.
+      const input = currentEditor()?.input;
+      if (input?.tagName === 'INPUT') { input.value = ev.key; }
+    }
+  });
+}
+
 /** Wire Ctrl-Z / Cmd-Z for cell-undo. */
 export function wireUndoShortcut(): void {
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
@@ -468,6 +565,9 @@ export function wireUndoShortcut(): void {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ae?.isContentEditable) return;
     if (undoStack.isEmpty()) return;
     ev.preventDefault();
+    // One undo at a time: a second one while the host still checks the first
+    // would take over `pendingUndo`, and a cancelled first one was lost.
+    if (pendingUndo) return;
     const last = undoStack.pop();
     if (!last) return;
 
@@ -489,9 +589,40 @@ export function wireUndoShortcut(): void {
       parsed.kind === 'numeric' ? parsed.payload :
       parsed.kind === 'empty'   ? '' :
                                   parsed.payload;
+    const written = state.lastMatrix?.cellFlags?.[`${last.ri},${last.ci}`]?.s === 1
+      ? parseStringCellValue(last.newValue || '')
+      : parseEditedValue(last.newValue || '');
     sendCellEdit({
       ri: last.ri, ci: last.ci, value: sendValue, coordinates: last.coordinates,
       picklistDef: resolvePicklistDefForCell(last.ri, last.ci),
+      undoExpect: written.kind === 'numeric' ? written.payload : written.kind === 'empty' ? '' : written.payload,
     });
+    // Only once it is sent: a throw above must not lock Ctrl+Z for good.
+    pendingUndo = last;
   });
+}
+
+/** The undo step in flight, put back when the user keeps a colleague's newer value. */
+let pendingUndo: UndoEntry | undefined;
+
+/** A view switch or user refresh: the old grid and its undo are gone, so is a lock on them. */
+export function dropPendingUndo(): void { pendingUndo = undefined; }
+
+/** The host wrote the cell: an undo for it is no longer in flight. */
+export function onUndoWritten(ri: number, ci: number): void {
+  if (pendingUndo && pendingUndo.ri === ri && pendingUndo.ci === ci) { pendingUndo = undefined; }
+}
+
+export function onUndoCancelled(ri: number, ci: number): void {
+  const last = pendingUndo;
+  pendingUndo = undefined;
+  if (!last || last.ri !== ri || last.ci !== ci) return;
+  undoStack.push(last);
+  const td = document.querySelector<HTMLTableCellElement>(`td[data-ri="${ri}"][data-ci="${ci}"]`);
+  if (td) {
+    td.classList.remove('cell-pending');
+    delete td.dataset.pendingOld; delete td.dataset.pendingNew; delete td.dataset.pendingCoords;
+    td.textContent = last.newValue || '';
+    refreshTdClassByValue(td, last.newValue || '');
+  }
 }

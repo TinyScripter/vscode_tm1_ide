@@ -232,6 +232,10 @@ async function fetchAllChores(cfg: Tm1Config): Promise<ChoreFetchResult[]> {
   // Order: complete → minimal. OData v4 allows ',' between parallel expands
   // as well as ';' as a separator within an expand option — TM1 is picky here.
   const urls = [
+    // 0) Measured 2026-12-13 on 11.8 and 12: the only lean form both accept.
+    // Forms 1–4 below answer 400 on both, form 5 carries every task's whole
+    // process code (297 KB against 15 KB, same tasks, parameters and names).
+    'Chores?$select=Name&$expand=Tasks($select=Step,Parameters;$expand=Process($select=Name))',
     // 1) kompakt mit nested $selects
     'Chores?$select=Name'
       + '&$expand=Tasks($select=Step;$expand=Process($select=Name),Parameters($select=Name,Value,Type))',

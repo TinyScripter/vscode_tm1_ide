@@ -34,6 +34,14 @@ export interface ChoreSaveParams {
   isNew: boolean;
   originalName: string;
   choreData: ChoreDetail;
+  /**
+   * The chore as the editor loaded it. When the server holds something else by
+   * now, the save stops with `ChoreConflictError` before anything is written —
+   * otherwise it would silently put back the whole state from the open. A run
+   * moves neither StartTime nor the ETag (measured v11.8, 2026-12-12), so an
+   * active chore does not count as changed.
+   */
+  expected?: ChoreDetail;
 }
 
 export interface ChoreSaveAsParams {
@@ -82,6 +90,16 @@ export interface ChoreSaveOutcome {
   storedTasks: number;
   /** Set when the read-back could not be performed (the save itself succeeded). */
   readBackError?: string;
+  /** The chore as read back after the save: the new "state at open". */
+  stored?: ChoreDetail;
+}
+
+/** The chore changed on the server since the editor loaded it; nothing was written. */
+export class ChoreConflictError extends Error {
+  constructor(readonly current: ChoreDetail) {
+    super('Chore changed on the server since it was opened');
+    this.name = 'ChoreConflictError';
+  }
 }
 
 /** A param type we can act on. Anything else means "the server did not tell us". */
@@ -154,6 +172,9 @@ export async function saveChore(deps: ChoreSaveDeps, params: ChoreSaveParams): P
     deps.log?.(`chore save: snapshot of "${name}" failed — save aborted, chore untouched: ${errMsg(err)}`);
     throw new ChoreSaveError(errMsg(err), 'not-needed');
   }
+  if (params.expected && JSON.stringify(params.expected) !== JSON.stringify(snapshot)) {
+    throw new ChoreConflictError(snapshot);
+  }
 
   try {
     await deps.updateChore(name, { Active: false });
@@ -177,7 +198,7 @@ export async function saveChore(deps: ChoreSaveDeps, params: ChoreSaveParams): P
   // otherwise look like a clean save.
   try {
     const after = await deps.readChore(name);
-    return { sentTasks, storedTasks: after.Tasks.length };
+    return { sentTasks, storedTasks: after.Tasks.length, stored: after };
   } catch (err) {
     return { sentTasks, storedTasks: -1, readBackError: errMsg(err) };
   }

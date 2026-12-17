@@ -60,6 +60,7 @@ export function buildReportL10n(): ReportL10n {
     evidenceReported: t('reported by the Cubewise migration guide (TM1 12.6.4); fails on TM1 12.5.9'),
     replacement: t('IBM names as successor'),
     processesN: t('{0} processes'),
+    processes1: t('1 process'),
     processObject: t('data source'),
     affectedViaCall: t('Affected via calls'),
     affectedViaCallNote: t('These processes have no finding of their own but call a process with a blocker, so they will not run through on TM1 12 either.'),

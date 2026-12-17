@@ -71,7 +71,9 @@ describe('dimSecurityApi.updateDimPerms', () => {
     const call0 = vi.mocked(apiRequest).mock.calls[0];
     expect(call0[0]).toBe('POST');
     expect(call0[1]).toBe("Cubes('%7DDimensionSecurity')/tm1.Update");
-    const body0 = JSON.parse(call0[2] as string);
+    // Accepted as one array POST; its first cell is the first change.
+    expect(vi.mocked(apiRequest).mock.calls).toHaveLength(1);
+    const body0 = JSON.parse(call0[2] as string)[0];
     expect(body0).toEqual({
       Cells: [{
         'Tuple@odata.bind': [
@@ -85,6 +87,7 @@ describe('dimSecurityApi.updateDimPerms', () => {
 
   it('partial fail', async () => {
     vi.mocked(apiRequest)
+      .mockResolvedValueOnce({ statusCode: 400, body: '' }) // batch rejected: cell by cell
       .mockResolvedValueOnce({ statusCode: 204, body: '' })
       .mockResolvedValueOnce({ statusCode: 500, body: '{"error":{"message":"boom"}}' });
     const result = await updateDimPerms(cfg, 'Region', [

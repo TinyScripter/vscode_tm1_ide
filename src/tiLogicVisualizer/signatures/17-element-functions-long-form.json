@@ -5,7 +5,7 @@
       "elementcount",
       {
         "name": "ElementCount",
-        "minParams": 1,
+        "minParams": 2,
         "maxParams": 2,
         "params": [
           {
@@ -24,7 +24,7 @@
       "elementindex",
       {
         "name": "ElementIndex",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -47,7 +47,7 @@
       "elementname",
       {
         "name": "ElementName",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -70,7 +70,7 @@
       "elementlevel",
       {
         "name": "ElementLevel",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -93,7 +93,7 @@
       "elementtype",
       {
         "name": "ElementType",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -116,7 +116,7 @@
       "elementparent",
       {
         "name": "ElementParent",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": 4,
         "params": [
           {
@@ -143,7 +143,7 @@
       "elementparentcount",
       {
         "name": "ElementParentCount",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -166,7 +166,7 @@
       "elementcomponent",
       {
         "name": "ElementComponent",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": 4,
         "params": [
           {
@@ -193,7 +193,7 @@
       "elementcomponentcount",
       {
         "name": "ElementComponentCount",
-        "minParams": 2,
+        "minParams": 3,
         "maxParams": 3,
         "params": [
           {
@@ -216,7 +216,7 @@
       "elementweight",
       {
         "name": "ElementWeight",
-        "minParams": 3,
+        "minParams": 4,
         "maxParams": 4,
         "params": [
           {

@@ -228,7 +228,9 @@ export function storedMdx(v: ViewState, dim: string, hier: string): string {
       case 'add':
         // Empty list = no intent; `UNION(x, {}, ALL)` would not be MDX either.
         if (i.names.length) {
-          mdx = `{UNION(${mdx}, {${i.names.map((n) => member(dim, hier, n)).join(',')}}, ALL)}`;
+          const added = `{${i.names.map((n) => member(dim, hier, n)).join(',')}}`;
+          // Onto the empty list the added names ARE the set - no UNION around it.
+          mdx = mdx === '{}' ? added : `{UNION(${mdx}, ${added}, ALL)}`;
         }
         break;
       case 'rollup':

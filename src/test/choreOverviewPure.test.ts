@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { formatFrequency, formatStartTime, buildOverviewRows, computeNextRun } from '../commands/chore/choreOverviewPure';
 import { compareChoreRows } from '../chore/choreTablePure';
 import type { ChoreOverviewRow } from '../chore/choreTablePure';
+import { setDisplayLanguage } from '../utils/displayFormat';
+// sv-SE renders date and time as `yyyy-mm-dd hh:mm`, the form these pins were written in.
+beforeAll(() => setDisplayLanguage('sv-SE'));
+afterAll(() => setDisplayLanguage(undefined));
 
 const NOW = new Date('2026-07-17T15:13:00Z'); // a Friday (verified live vs test server)
 

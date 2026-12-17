@@ -24,6 +24,7 @@ export function editorSnapshot(): EditorSnapshot {
     variables: getVariables(),
     hasSecurity: getSecurity(),
     errorCount: getErrorCount(),
+    ...(sharedState.resolvedEtag ? { resolvedEtag: sharedState.resolvedEtag } : {}),
   };
 }
 

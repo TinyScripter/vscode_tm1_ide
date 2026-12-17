@@ -4,6 +4,7 @@ import type { CommitPlan } from '../../dimensionEditor/commitPlanner';
 
 function api() {
   return {
+    existingElementType: vi.fn().mockResolvedValue(undefined),
     createElements: vi.fn().mockResolvedValue(undefined),
     changeElementType: vi.fn().mockResolvedValue(undefined),
     addEdges: vi.fn().mockResolvedValue(undefined),
@@ -27,6 +28,32 @@ describe('commitChanges', () => {
     await commitChanges(plan, 'D', 'D', a);
     expect(a.createElements).toHaveBeenCalledTimes(1);
     expect(a.createElements).toHaveBeenCalledWith('D', [{ name: 'A', type: 'N' }, { name: 'B', type: 'N' }]);
+  });
+
+  it('skips an element someone else created with the same type, and stops on another type', async () => {
+    const a = api();
+    a.createElements.mockRejectedValueOnce(new Error('createElements(2): HTTP 400: An element with name "A" already exists.'));
+    a.existingElementType.mockImplementation(async (_h: string, n: string) => (n === 'A' ? 'N' : undefined));
+    const plan: CommitPlan = { orderedChanges: [
+      { kind: 'addElement', hier: 'D', name: 'A', type: 'N' },
+      { kind: 'addElement', hier: 'D', name: 'B', type: 'N' },
+    ] };
+    expect((await commitChanges(plan, 'D', 'D', a)).ok).toBe(true);
+    expect(a.createElements).toHaveBeenLastCalledWith('D', [{ name: 'B', type: 'N' }]);
+
+    const b = api();
+    b.createElements.mockRejectedValueOnce(new Error('createElements(1): HTTP 400: An element with name "A" already exists.'));
+    b.existingElementType.mockResolvedValue('S');
+    const r = await commitChanges({ orderedChanges: [{ kind: 'addElement', hier: 'D', name: 'A', type: 'N' }] }, 'D', 'D', b);
+    expect(r.ok).toBe(false);
+    expect(r.errors[0].message).toBe('Element(s) could not be added: "A" already exists with another type');
+    expect(b.createElements).toHaveBeenCalledTimes(1);
+  });
+
+  it('a clean add makes no lookups', async () => {
+    const a = api();
+    await commitChanges({ orderedChanges: [{ kind: 'addElement', hier: 'D', name: 'A', type: 'N' }] }, 'D', 'D', a);
+    expect(a.existingElementType).not.toHaveBeenCalled();
   });
 
   // Alternate hierarchies: the draft can carry changes in SEVERAL hierarchies

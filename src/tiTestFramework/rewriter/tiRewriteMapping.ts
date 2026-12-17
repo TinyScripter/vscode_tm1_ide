@@ -416,11 +416,12 @@ export const WRITE_CALL_MAPPINGS: WriteCallMapping[] = [
       a[4] ?? empty,
     ],
   },
-  // HierarchySubsetAttrDelete(dim, hier, subset, attr)
+  // HierarchySubsetAttrDelete(dim, hier, attr) - TM1 takes no subset (run on
+  // 11.8, 2026-12-05). The log row keeps its subset column, left empty.
   {
     name: 'HierarchySubsetAttrDelete',
     opName: 'HierarchySubsetAttrDelete',
-    buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, a[2] ?? empty, a[3] ?? empty],
+    buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, empty, a[2] ?? empty],
   },
 
   // ── View extras ─────────────────────────────────────────────────────────
@@ -462,16 +463,19 @@ export const WRITE_CALL_MAPPINGS: WriteCallMapping[] = [
     opName: 'ViewColumnDimensionSet',
     buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, a[2] ?? empty, numToStr(a[3] ?? '0')],
   },
+  // ViewTitleDimensionSet(cube, view, dim) - TM1 takes no position (compile
+  // probe 11.8 + 12, 2026-12-05). The log row keeps its position column as 0.
   {
     name: 'ViewTitleDimensionSet',
     opName: 'ViewTitleDimensionSet',
     buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, a[2] ?? empty, numToStr(a[3] ?? '0')],
   },
-  // ViewTitleElementSet(cube, view, dim, elem)
+  // ViewTitleElementSet(cube, view, dim, index) - the fourth argument is the
+  // numeric element index; passed bare, the logging call does not compile.
   {
     name: 'ViewTitleElementSet',
     opName: 'ViewTitleElementSet',
-    buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, a[2] ?? empty, a[3] ?? empty],
+    buildArgs: (a) => [a[0] ?? empty, a[1] ?? empty, a[2] ?? empty, numToStr(a[3] ?? '0')],
   },
   // ViewExtractSkip*Set(cube, view, skip[num])
   {

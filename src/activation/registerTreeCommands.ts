@@ -275,7 +275,7 @@ export function registerTreeCommands(ctx: ActivationContext): void {
       const name = nameByType[node?.nodeType as Tm1NodeType] ?? fallback;
       if (!name) { return; }
       await vscode.env.clipboard.writeText(name);
-      vscode.window.setStatusBarMessage(`TM1: "${name}" kopiert`, 2000);
+      vscode.window.setStatusBarMessage(vscode.l10n.t('TM1: "{0}" copied', name), 2000);
     }),
   );
 }

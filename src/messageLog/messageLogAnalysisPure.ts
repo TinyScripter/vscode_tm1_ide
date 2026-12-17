@@ -214,13 +214,14 @@ export type LogEvent =
 // They stay out and are counted in `ignoredLines`.
 const RE_END =/(?:Process|Prozess)\s+"([^"]+)":?\s(?:[^"]|"[^"]*")*?(?:verstrichene Zeit|elapsed time)\s+(\d+(?:[.,]\d+)?)\s+(?:Sekunden|seconds)/i;
 // Error end WITHOUT an elapsed value: "mit Fehlern beendet", "abnormal beendet",
-// "ended in error", or a rollback/lock abort.
+// "ended in error", "finished executing with errors" (live 11.8, English: a run with
+// minor errors, e.g. CellPutN on a consolidated cell), or a rollback/lock abort.
 //
 // The phrase must sit in the FIRST segment behind the process name (gap excludes
 // ':' and '"') and must end a word there. Otherwise a TI `LogOutput` line quoting
 // the wording — `Prozess "A": Zeile 5: Text mit Fehlern beendet? no` — closes the
 // run early, and the real end line then lands on the truncated-root path (M3).
-const RE_END_ERROR = /(?:Process|Prozess)\s+"([^"]+)":?\s[^":]{0,80}?(?:mit\s+Fehlern?\s+beendet|abnormal\s+beendet|ended\s+in\s+error|rolling\s+back|rollback)(?=[\s.,;!]|$)/i;
+const RE_END_ERROR = /(?:Process|Prozess)\s+"([^"]+)":?\s[^":]{0,80}?(?:mit\s+Fehlern?\s+beendet|abnormal\s+beendet|ended\s+in\s+error|finished\s+executing\s+with\s+errors?|rolling\s+back|rollback)(?=[\s.,;!]|$)/i;
 // Compile failure: the run is over before it started and TM1 emits NO further line
 // for it — no "mit Fehlern beendet", no runtime, nothing. Without this the node
 // would sit at `running` for the rest of the log AND stay in the open-candidate
@@ -232,9 +233,10 @@ const RE_END_ERROR = /(?:Process|Prozess)\s+"([^"]+)":?\s[^":]{0,80}?(?:mit\s+Fe
 // must not be pre-empted. The verdict must close the message (`\s*$`) so a TI
 // `LogOutput` line quoting the wording mid-message cannot end the run (M3).
 //
-// Only the German verdict is live-evidenced (15× on 11.8); the English form is the
-// documented counterpart and costs nothing to accept.
-const RE_END_INIT_FAIL = /(?:Process|Prozess)\s+"([^"]+)":\s(?:[^"]|"[^"]*")*?(?:Der\s+Prozess\s+konnte\s+nicht\s+initialisiert\s+werden|(?:The\s+)?[Pp]rocess\s+could\s+not\s+be\s+initiali[sz]ed)\s*$/i;
+// Both verdicts are live-evidenced on 11.8: German 15x, English as `Could not
+// initialize process` (2026-12-12). `The process could not be initialized` is the
+// documented wording, never seen live, and costs nothing to accept.
+const RE_END_INIT_FAIL = /(?:Process|Prozess)\s+"([^"]+)":\s(?:[^"]|"[^"]*")*?(?:Der\s+Prozess\s+konnte\s+nicht\s+initialisiert\s+werden|(?:The\s+)?[Pp]rocess\s+could\s+not\s+be\s+initiali[sz]ed|Could\s+not\s+initiali[sz]e\s+process)\s*$/i;
 // ── Ends WITHOUT a runtime, all three anchored directly behind `"<name>":` ──
 //
 // Aborted from outside (ProcessQuit, cancel, timeout). The German 11.8 build

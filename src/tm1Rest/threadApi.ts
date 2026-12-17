@@ -463,6 +463,52 @@ export async function findExecutionThreadId(
   }
 }
 
+/** The running thread that carries `context` (`runContextHeaders`), 11.8 only. Undefined on any error. */
+export async function findThreadIdByContext(config: Tm1Config, context: string): Promise<number | undefined> {
+  try {
+    const res = await apiRequest('GET', 'Threads', undefined, INTERACTIVE_CAP_MS, config);
+    if (res.statusCode !== 200) { return undefined; }
+    return parseODataValueBody<ThreadRow>(res).find(th => th.State !== 'Idle' && th.Context === context)?.ID;
+  } catch {
+    return undefined;
+  }
+}
+
+/** v12: the Job of a request started with `Prefer: respond-async`, whose id it prefixes. */
+export async function findJobIdByRequestId(config: Tm1Config, requestId: string): Promise<string | undefined> {
+  const plain = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);
+  if (plain.statusCode !== 200) { return undefined; }
+  return parseODataValueBody<V12Job>(plain).find(job => job.ID.startsWith(requestId))?.ID;
+}
+
+/** v12 `/Jobs` with the Session nav when the server has it, else without; undefined when unreadable. */
+async function fetchJobsWithSession(config: Tm1Config): Promise<V12Job[] | undefined> {
+  let res = await apiRequest('GET', 'Jobs?$expand=Session', undefined, INTERACTIVE_CAP_MS, config);
+  if (res.statusCode !== 200) {
+    res = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);
+  }
+  return res.statusCode === 200 ? parseODataValueBody<V12Job>(res) : undefined;
+}
+
+/**
+ * v12: the Job of a process debug session, `ProcessDebug <name>`, Waiting
+ * while paused. v12 answers `Threads(<id>)/tm1.CancelOperation` for the
+ * context's own thread with 404 and refuses DELETE on the debug context
+ * (400); only cancelling this Job ends the session (measured 2026-12-12).
+ * Scoped to our own session like {@link findExecutionJobId}.
+ */
+export async function findDebugJobId(config: Tm1Config, processName: string): Promise<string | undefined> {
+  try {
+    const all = await fetchJobsWithSession(config);
+    if (!all) { return undefined; }
+    const want = `processdebug ${processName.toLowerCase()}`;
+    const jobs = all.filter(job => (job.Description ?? '').toLowerCase() === want);
+    return (await pickOwnRow(config, jobs))?.ID;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * v12 analogue of {@link findExecutionThreadId}: looks up the Job of a running
  * process/chore execution. v12 has no `/Threads` (it answers with an empty
@@ -491,17 +537,9 @@ export async function findExecutionJobId(
     // when it can be scoped to our own session, which needs the Session nav.
     const wantTransient = opts?.includeTransient === true;
     const requestId = opts?.requestId;
-    if (requestId !== undefined) {
-      const plain = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);
-      if (plain.statusCode !== 200) { return undefined; }
-      return parseODataValueBody<V12Job>(plain).find(job => job.ID.startsWith(requestId))?.ID;
-    }
-    let res = await apiRequest('GET', 'Jobs?$expand=Session', undefined, INTERACTIVE_CAP_MS, config);
-    if (res.statusCode !== 200) {
-      res = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);
-    }
-    if (res.statusCode !== 200) { return undefined; }
-    const jobs = parseODataValueBody<V12Job>(res);
+    if (requestId !== undefined) { return await findJobIdByRequestId(config, requestId); }
+    const jobs = await fetchJobsWithSession(config);
+    if (!jobs) { return undefined; }
     const needle = `${objectKind}('${name}')/tm1.Execute`;
     const j = await pickOwnRow(config, jobs.filter(job => (job.Description ?? '').includes(needle)));
     if (j) { return j.ID; }

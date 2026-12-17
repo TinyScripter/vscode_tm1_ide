@@ -92,7 +92,7 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
         this.clearV12Decorations(doc);
       }),
       vscode.workspace.onDidChangeConfiguration(e => {
-        if (e.affectsConfiguration('tm1.v12Mode')) { this.refreshAll(); }
+        if (e.affectsConfiguration('tm1.v12Mode') || e.affectsConfiguration('tm1.lint')) { this.refreshAll(); }
       }),
       // Re-apply decorations when the user switches to a different editor tab
       vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -511,9 +511,7 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     if (census.modernCount === 0) { return; }
     const sample = census.modernSample ?? '';
     for (const hit of census.legacy) {
-      const message = hit.kind === 'legacy-name'
-        ? vscode.l10n.t('{0}() cannot name a hierarchy and always uses the default one, while this process names a hierarchy elsewhere ({1}()) — use {2}() here.', hit.name, sample, hit.modern)
-        : vscode.l10n.t('{0}() is called without the hierarchy argument and falls back to the default hierarchy, while this process names a hierarchy elsewhere ({1}()).', hit.name, sample);
+      const message = vscode.l10n.t('{0}() cannot name a hierarchy and always uses the default one, while this process names a hierarchy elsewhere ({1}()) — use {2}() here.', hit.name, sample, hit.modern);
       const diag = new vscode.Diagnostic(
         new vscode.Range(hit.line, hit.startCol, hit.line, hit.endCol),
         `[hierarchy-style-mixed] ${message}`,

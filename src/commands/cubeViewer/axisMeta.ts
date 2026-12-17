@@ -1,5 +1,5 @@
 import type { Tm1Config } from '../../tm1Rest/transport/types';
-import { getDimStructure } from './dimStructCache';
+import { getDimStructure, type DimStructure } from './dimStructCache';
 import { scopeParentMaps } from './axisMetaScopePure';
 
 /** Per-row Level array for a tuple slice, computed from per-dim level maps. Pure. */
@@ -22,6 +22,8 @@ export function levelsForSlice(
 export async function _buildAxisMeta(
   dims: string[], tuples: string[][], config: Tm1Config,
   extraKnown?: ReadonlyArray<ReadonlyArray<string>>,
+  /** Structures already being fetched, one per dim (started alongside the cells). */
+  structs?: ReadonlyArray<Promise<DimStructure>>,
 ): Promise<{
   levels: number[][] | null;
   parents: Record<string, string>[];
@@ -40,7 +42,7 @@ export async function _buildAxisMeta(
   // list) — the client never sees more than it can also name.
   const per = await Promise.all(dims.map(async (d, di) => {
     try {
-      const struct = await getDimStructure(d, config);
+      const struct = await (structs?.[di] ?? getDimStructure(d, config));
       const known = new Set<string>();
       for (const t of tuples) { const n = t[di]; if (n) { known.add(n); } }
       const scoped = scopeParentMaps(known, struct.parents, struct.index.parentSet, extraKnown?.[di]);

@@ -88,7 +88,8 @@ describe('clusterControlObjects', () => {
 
 describe('splitControlObjects', () => {
   it('keeps the order of the ordinary objects', () => {
-    const got = splitControlObjects(['Umsatz', '}Clients', 'Konto', '}Groups']);
+    const list = ['Umsatz', '}Clients', 'Konto', '}Groups'];
+    const got = splitControlObjects(list, list);
     expect(got.plain).toEqual(['Umsatz', 'Konto']);
     expect(got.clusters[0].names).toEqual(['}Clients', '}Groups']);
   });
@@ -96,7 +97,16 @@ describe('splitControlObjects', () => {
   it('returns no clusters at all without control objects — the tree looks as before', () => {
     // Exactly the "control objects hidden" case: the visibility filter
     // has already removed the `}` names; nothing new may appear here.
-    expect(splitControlObjects(['Umsatz', 'Konto'])).toEqual({ plain: ['Umsatz', 'Konto'], clusters: [] });
+    expect(splitControlObjects(['Umsatz', 'Konto'], ['Umsatz', 'Konto'])).toEqual({ plain: ['Umsatz', 'Konto'], clusters: [] });
+  });
+
+  it('a filtered single hit keeps its group: the size counts before the text filter', () => {
+    // Click test 2026-12-16: a filter for one }ElementSecurity cube put it under "Other".
+    const all = ['}ElementSecurity_Region', '}ElementSecurity_Product', '}Clients'];
+    expect(splitControlObjects(['}ElementSecurity_Region'], all).clusters)
+      .toEqual([{ key: 'ElementSecurity', kind: 'stem', names: ['}ElementSecurity_Region'] }]);
+    // A stem with one member in the full list stays in the rest bucket.
+    expect(splitControlObjects(['}ElementSecurity_Region'], ['}ElementSecurity_Region']).clusters[0].kind).toBe('rest');
   });
 });
 

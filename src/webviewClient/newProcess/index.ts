@@ -1,12 +1,12 @@
 // src/webviewClient/newProcess/index.ts
 // Bundle of the "New Process" wizard. Until 2026-10 this was an inline script
 // in the host's template literal, invisible to tsc and eslint.
-import type { HostToWebview, NewProcessBootstrap, WebviewToHost, WizardFinish, WizardParam, WizardVar } from './protocol';
+import type { HostToWebview, NewProcessBootstrap, WebviewToHost, WizardDsFields, WizardParam, WizardVar } from './protocol';
 import { getVsCodeApi } from '../_shared/vscodeApi';
 import { escapeHtml as esc } from '../htmlUtils';
 
 const vscode = getVsCodeApi<WebviewToHost>();
-const { texts: T } = (window as unknown as { __newProcess: NewProcessBootstrap }).__newProcess;
+const { texts: T, prefills } = (window as unknown as { __newProcess: NewProcessBootstrap }).__newProcess;
 
 const byId = <E extends HTMLElement = HTMLElement>(id: string): E | null => document.getElementById(id) as E | null;
 const must = <E extends HTMLElement = HTMLElement>(id: string): E => document.getElementById(id) as E;
@@ -71,12 +71,64 @@ function needsVariables(): boolean {
 
 function nextStep(): void {
   if (!validateStep(currentStep)) { return; }
+  if (currentStep === 0) { applyTemplatePrefill(); }
   // Skip step 4 (variables) for NULL datasource
   if (currentStep === 3 && !needsVariables()) {
     createProcess();
     return;
   }
   if (currentStep < totalSteps) { showStep(currentStep + 1); }
+}
+
+/** The template whose values are in the steps; a new pick replaces them, going back and on does not. */
+let appliedTemplateId = '';
+
+function applyTemplatePrefill(): void {
+  if (selectedTemplateId === appliedTemplateId) { return; }
+  appliedTemplateId = selectedTemplateId;
+  const p = Object.prototype.hasOwnProperty.call(prefills, selectedTemplateId) ? prefills[selectedTemplateId] : undefined;
+  must('paramBody').innerHTML = '';
+  must('varBody').innerHTML = '';
+  must('dsPrefillNote').textContent = '';
+  // A new pick undoes the previous template's data source too, not only its tables.
+  dsType.value = 'NULL';
+  updateDsSections();
+  if (!p) { return; }
+  p.params.forEach((x) => addParam(x.name, x.type === '1' ? 1 : 2, x.defaultValue, x.prompt));
+  p.variables.forEach((x) => addVar(x.name, x.type === '1' ? 1 : 2, parseInt(x.position, 10) || null, x.ignored));
+  if (!p.ds) {
+    must('dsPrefillNote').textContent = T.dsNotPrefilled.replace('{0}', () => p.unknownDsType ?? '');
+    return;
+  }
+  applyDsFields(p.ds);
+}
+
+function applyDsFields(ds: WizardDsFields): void {
+  dsType.value = ds.dsType;
+  updateDsSections();
+  const set = (id: string, v: string | undefined): void => {
+    const el = byId<HTMLInputElement | HTMLTextAreaElement>(id);
+    if (el && v !== undefined) { el.value = v; }
+  };
+  // A select takes only a value it has an option for; the lists load later and keep it.
+  const choose = (sel: HTMLSelectElement | null, v: string | undefined): void => {
+    if (sel && v) { populateSelect(sel, [v]); sel.value = v; }
+  };
+  if (ds.dsType === 'VIEW') {
+    set('cubeInput', ds.datasourceName); choose(viewSelect, ds.viewSubsetName);
+    // Views only: the cube dimensions would replace the template's variables.
+    if (ds.datasourceName) { vscode.postMessage({ command: 'getViews', cube: ds.datasourceName }); }
+  } else if (ds.dsType === 'SUBSET') {
+    set('dimInput', ds.datasourceName); choose(subsetSelect, ds.viewSubsetName);
+    if (ds.datasourceName) { vscode.postMessage({ command: 'getSubsets', dimension: ds.datasourceName }); }
+  } else if (ds.dsType === 'CHARACTERDELIMITED') {
+    set('cdFile', ds.datasourceName); set('cdDelim', ds.delimiter); set('cdQuote', ds.quoteChar);
+    set('cdDecimal', ds.decimalSep); set('cdThousand', ds.thousandSep); set('cdTitleRows', ds.titleRows);
+  } else if (ds.dsType === 'ODBC') {
+    set('odbcDsn', ds.datasourceName); set('odbcUser', ds.odbcUsername); set('odbcSql', ds.sqlQuery);
+    const uni = byId<HTMLInputElement>('odbcUnicode');
+    if (uni) { uni.checked = !!ds.usesUnicode; }
+  }
 }
 
 function prevStep(): void {
@@ -230,12 +282,11 @@ function autoDetect(): void {
 }
 
 // ------- Collect & submit -------
-type DsFields = Omit<WizardFinish, 'name' | 'templateId' | 'params' | 'variables'>;
 
-function collectDatasource(): DsFields {
+function collectDatasource(): WizardDsFields {
   const t = dsType.value;
   const get = (id: string): string => byId<HTMLInputElement>(id)?.value || '';
-  const ds: DsFields = { dsType: t };
+  const ds: WizardDsFields = { dsType: t };
   if (t === 'VIEW') {
     ds.datasourceName = get('cubeInput');
     ds.viewSubsetName = viewSelect ? viewSelect.value : '';

@@ -4,6 +4,7 @@ import {
   saveChoreAs,
   repairParamTypes,
   ChoreSaveError,
+  ChoreConflictError,
   type ChoreSaveDeps,
 } from '../../commands/chore/choreSavePure';
 import type { ChoreDetail } from '../../webviewClient/choreEditor/protocol';
@@ -143,7 +144,25 @@ describe('saveChore — existing chore, happy path', () => {
     expect(h.calls[0]).toEqual(['readChore', 'Nightly']);
     expect(h.calls[1]).toEqual(['updateChore', 'Nightly', { Active: false }]);
     expect(h.calls[4]).toEqual(['updateChore', 'Nightly', { Active: true }]);
-    expect(out).toEqual({ sentTasks: 1, storedTasks: 1 });
+    expect(out).toEqual({ sentTasks: 1, storedTasks: 1, stored: chore() });
+  });
+
+  // E2E w-conc-F2 (2026-12-12): the editor wrote back its whole state from the
+  // open and silently undid what someone else had saved in between.
+  it('stops before writing when the server no longer holds the state from the open', async () => {
+    const h = harness({ server: chore({ Frequency: 'P0DT01H00M00S' }) });
+    await expect(saveChore(h.deps, {
+      isNew: false, originalName: 'Nightly', choreData: chore({ Active: false }), expected: chore(),
+    })).rejects.toBeInstanceOf(ChoreConflictError);
+    expect(names(h.calls)).toEqual(['readChore']);
+  });
+
+  it('saves when the server still holds the state from the open', async () => {
+    const h = harness();
+    const out = await saveChore(h.deps, {
+      isNew: false, originalName: 'Nightly', choreData: chore({ Active: false }), expected: chore(),
+    });
+    expect(out.storedTasks).toBe(1);
   });
 
   it('writes the task payload with Active:false — TM1 refuses task edits on an active chore', async () => {

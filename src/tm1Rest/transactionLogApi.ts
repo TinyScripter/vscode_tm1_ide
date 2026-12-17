@@ -55,6 +55,12 @@ export interface TransactionLogQuery {
   user?: string;
   /** Exact element name, checked against every position of the tuple. */
   element?: string;
+  /**
+   * One element per dimension of `cube`, in cube order; '' = any. The server can
+   * only ask "is it anywhere in the tuple" (`Tuple/any`), so it prefilters and
+   * `fetchTransactionLogEntries` keeps the rows with each element at its position.
+   */
+  positions?: string[];
   /** Include control cubes (`}…`). Off = `not startswith(Cube,'}')`. */
   includeControl?: boolean;
   top: number;
@@ -83,6 +89,7 @@ export function buildTransactionLogFilter(q: TransactionLogQuery): string {
   if (q.cube) { parts.push(`Cube eq ${lit(q.cube)}`); }
   if (q.user) { parts.push(`User eq ${lit(q.user)}`); }
   if (q.element) { parts.push(`Tuple/any(t: t eq ${lit(q.element)})`); }
+  for (const p of q.positions ?? []) { if (p) { parts.push(`Tuple/any(t: t eq ${lit(p)})`); } }
   // Control cubes: client and dimension properties always log along with it
   // and make up the majority of the rows on a quiet server.
   if (!q.includeControl) { parts.push(`not startswith(Cube,'}')`); }
@@ -115,6 +122,18 @@ export async function fetchTransactionLogEntries(
   // parseBody, not JSON.parse: at 10000 rows that is 2.79 MB that would
   // otherwise live on as a raw string alongside the parsed structure.
   const parsed = parseBody<{ value?: TransactionLogEntry[]; '@odata.count'?: number }>(res);
-  const entries = parsed.value ?? [];
-  return { entries, total: parsed['@odata.count'] ?? entries.length };
+  const all = parsed.value ?? [];
+  const total = parsed['@odata.count'] ?? all.length;
+  if (!q.positions?.some(Boolean)) { return { entries: all, total }; }
+  const entries = all.filter(e => atPositions(e.Tuple ?? [], q.positions!));
+  // Untruncated: the count of what is shown. Truncated: the server's count stays an upper bound.
+  return { entries, total: total > all.length ? total : entries.length };
+}
+
+/** TM1 compares names without case and blanks. */
+const nameKey = (s: string): string => s.toLowerCase().replace(/\s+/g, '');
+
+/** Every non-empty `positions[i]` names `tuple[i]`. */
+export function atPositions(tuple: readonly string[], positions: readonly string[]): boolean {
+  return positions.every((p, i) => !p || nameKey(tuple[i] ?? '') === nameKey(p));
 }

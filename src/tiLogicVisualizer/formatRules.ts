@@ -157,6 +157,8 @@ export function spaceAfterCommentHash(line: string): string {
   if (ci < 0) { return line; }
   const next = line[ci + 1];
   if (next === undefined || next === ' ' || next === '\t' || next === '#') { return line; }
+  // Markers, not prose: `#region`/`#endregion` fold sections, `#*` is a TM1 marker (E2E x-F2).
+  if (next === '*' || /^#(end)?region\b/i.test(line.slice(ci))) { return line; }
   return line.slice(0, ci + 1) + ' ' + line.slice(ci + 1);
 }
 

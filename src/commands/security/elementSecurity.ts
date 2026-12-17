@@ -1,6 +1,6 @@
 // src/commands/security/elementSecurity.ts
 import * as vscode from 'vscode';
-import { getServerConfig, getServerNameByUrl } from '../../serverState/state';
+import { getServerConfig, getServerNameByConfig } from '../../serverState/state';
 import { getHtml } from './elementSecurityWebview';
 import { listGroups } from '../../security/api/groupsApi';
 import { fetchElementPerms, updateElementPerms, cubeExists, createElementSecurityCube } from '../../security/api/elementSecurityApi';
@@ -90,7 +90,7 @@ export async function openElementSecurity(serverId: string, dimName: string): Pr
 
   host.open({
     key,
-    title: `Element Security: ${dimName} (${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl})`,
+    title: vscode.l10n.t('Element Security: {0} ({1})', dimName, getServerNameByConfig(cfg) ?? cfg.serverUrl),
     html: getHtml,
     onMessage: async (msg, panel) => {
       if (msg.type === 'ready') {
@@ -101,6 +101,18 @@ export async function openElementSecurity(serverId: string, dimName: string): Pr
         }
         await postInit(panel);
       } else if (msg.type === 'createCube') {
+        // The EMPTY cube hides every element of the dimension from every non-admin
+        // group (live 11.8, scripts/live/elementSecurityCubeCreateProbe.js, 2026-12-12).
+        const create = vscode.l10n.t('Create');
+        const pick = await vscode.window.showWarningMessage(
+          vscode.l10n.t("Once '{0}' exists, every group that is not ADMIN loses every element of '{1}' until it is given READ or more there. Create it?", `}ElementSecurity_${dimName}`, dimName),
+          { modal: true },
+          create,
+        );
+        if (pick !== create) {
+          post(panel, { type: 'notFound', dimName, message: vscode.l10n.t("Element Security cube for '{0}' is missing.", dimName) });
+          return;
+        }
         try {
           await createElementSecurityCube(cfg, dimName);
         } catch (e) {

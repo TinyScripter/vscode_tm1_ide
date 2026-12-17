@@ -72,12 +72,13 @@ export function validateBracketRefSyntax(content: string): BracketRefSyntaxError
         return {
           kind: 'unqualified',
           messageKey: `'{0}' names an element without its dimension. That is valid TM1, but ambiguous when the element name occurs in more than one dimension.`,
-          messageArgs: [part.trim()],
+          // Without its own quotes: the message puts them around {0} (E2E x-F5, was ''x'').
+          messageArgs: [part.trim().slice(1, -1)],
         };
       }
       return {
         kind: 'malformed',
-        messageKey: `'{0}' does not match the format 'Dimension':'Element', 'Dimension':'Hierarchy':'Element' or 'Dimension':{'E1','E2'}.`,
+        messageKey: `{0} does not match the format 'Dimension':'Element', 'Dimension':'Hierarchy':'Element' or 'Dimension':{'E1','E2'}.`,
         messageArgs: [part.trim()],
       };
     }

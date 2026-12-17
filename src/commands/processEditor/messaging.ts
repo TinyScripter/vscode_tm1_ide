@@ -167,7 +167,7 @@ const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
     const { panel, session, processName, serverKey } = ctx;
     if (!session.dirty) {
       session.dirty = true;
-      panel.title = getPanelTitle(processName, true, serverLabel(serverKey));
+      panel.title = getPanelTitle(processName, true, serverLabel(serverKey, session.config));
     }
   },
 
@@ -254,7 +254,7 @@ const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
   fetchCubes: async (msg, ctx) => {
     const { panel, config } = ctx;
     postTo<HostToWebview>(panel.webview, {
-      type: 'cubeList', cubes: await fetchCubeNames(config, logFetchError),
+      type: 'cubeList', cubes: await fetchCubeNames(config, logFetchError, { fresh: msg.fresh }),
     });
   },
 
@@ -273,7 +273,7 @@ const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
   fetchDimensions: async (msg, ctx) => {
     const { panel, config } = ctx;
     postTo<HostToWebview>(panel.webview, {
-      type: 'dimensionList', dimensions: await fetchDimensionNames(config, logFetchError),
+      type: 'dimensionList', dimensions: await fetchDimensionNames(config, logFetchError, { fresh: msg.fresh }),
     });
   },
 
