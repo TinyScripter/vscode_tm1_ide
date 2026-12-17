@@ -13,7 +13,7 @@
 
 import { vscode } from './vscodeApi';
 import { initDomRefs } from './dom';
-import { wireGridDblClick, wireGridKeys, wireUndoShortcut } from './editor';
+import { wireGridDblClick, wireUndoShortcut } from './editor';
 import { wireDragAndDrop } from './axis';
 import { wireMessageHandler, wireButtons } from './messaging';
 import { wireViewPicker } from './viewPicker';
@@ -21,6 +21,7 @@ import { wireViewSave } from './viewSave';
 import { wireContextMenu } from './contextMenu';
 import { wireFormatDialog } from './formatDialog';
 import { wireSelection } from './selection';
+import { wireGridKeyboard } from './gridKeyboard';
 import { wireMdxButton } from './mdxView';
 import { wirePaste } from './paste';
 import { wireClear } from './clear';
@@ -30,7 +31,6 @@ function bootstrap(): void {
   wireMessageHandler();
   wireButtons();
   wireGridDblClick();
-  wireGridKeys();
   wireUndoShortcut();
   wireDragAndDrop();
   wireViewPicker();
@@ -38,6 +38,7 @@ function bootstrap(): void {
   wireContextMenu();
   wireFormatDialog();
   wireSelection();
+  wireGridKeyboard();
   wirePaste();
   wireClear();
   wireMdxButton();
