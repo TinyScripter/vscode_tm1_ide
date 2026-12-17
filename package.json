@@ -1,6 +1,6 @@
 {
-  "name": "vscode-tm1-ide",
-  "publisher": "flameY3T1",
+  "name": "modern-tm1-ide",
+  "publisher": "TinyScripter",
   "displayName": "TM1 IDE – IBM Planning Analytics (TurboIntegrator, Rules, MDX)",
   "description": "%extension.description%",
   "l10n": "./l10n",
