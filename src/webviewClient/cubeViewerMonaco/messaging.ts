@@ -9,7 +9,7 @@ import type { HostToWebview, TitleSubset } from './protocol';
 import { getRefs, showLoading, showError, setToggleOn, isToggleOn } from './dom';
 import { vscode } from './vscodeApi';
 import { undoStack } from './pureBridge';
-import { rebuildZones, fillSelect, currentDimSubsetsAll, clearElementFetchPending, swapAxes, rekeyHierarchy } from './axis';
+import { rebuildZones, fillSelect, currentDimSubsetsAll, currentDimSetsAll, clearElementFetchPending, swapAxes, rekeyHierarchy } from './axis';
 import { syncTitleCombo } from '../_shared/filterCombo';
 import { renderGrid, applyNumberFormat, syncResetButton } from './grid';
 import { sanitizeDisplayFormats, hasDisplayFormats } from '../../cubeViewer/displayFormatPure';
@@ -27,6 +27,7 @@ import { handleViewSaveResult, refreshViewSaveVisibility } from './viewSave';
 import { getL10n } from '../_shared/l10n';
 
 const L = getL10n();
+import { discardUnfoldUndo, onSetCounts } from './titleUnfold';
 import { exportCsv, startExportLoad, onPageMergedForExport, cancelExportLoad } from './exportFlow';
 import { clearSelection } from './selection';
 import { applyPendingDrillAction, refreshAliasSubmenu } from './contextMenu';
@@ -108,6 +109,7 @@ function applyOpenedView(v: OpenedView): boolean {
   syncResetButton();
   setInlineMdx(opened ? opened.mdx : null);
   applyRestoredTitleSubsets(v.titleSubsets);
+  discardUnfoldUndo();
   return !!opened && hasDisplayFormats(opened.formats);
 }
 
@@ -644,6 +646,9 @@ export function wireMessageHandler(): void {
         applyPicklistValues(msg.values);
         break;
       }
+      case 'setCounts':
+        onSetCounts(msg.counts);
+        break;
       case 'elementFormats':
         onElementFormats(msg);
         break;
@@ -692,6 +697,7 @@ export function doRefresh(suppressColsOverride?: boolean, keepUndo = false): voi
         cube: state.cubeName,
         rowDims: state.rowDims, colDims: state.colDims, titleDims: state.titleDims,
         dimSubsets: currentDimSubsetsAll(),
+        dimSets: currentDimSetsAll(),
         titleAssignments,
         suppressRows: isToggleOn(r.chkSuppRows),
         suppressCols: suppressColsOverride !== undefined ? suppressColsOverride : isToggleOn(r.chkSuppCols),

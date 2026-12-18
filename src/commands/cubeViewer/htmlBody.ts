@@ -41,6 +41,10 @@ export function getCubeViewerBody(webview: vscode.Webview, extensionUri: vscode.
   <!-- Row 2: Title zone — context dims with element selects -->
   <div class="title-zone" id="zone-titles" data-zone="titles">
     <span class="zone-label">${t.titles}</span>
+    <button id="btn-unfold-titles" class="btn-secondary icon-btn unfold-titles-btn" type="button"
+      title="${esc(t.unfoldTitlesTitle)}" aria-haspopup="dialog">${ic('unfold-titles')}${t.unfoldTitles}</button>
+    <button id="btn-unfold-undo" class="btn-secondary icon-btn unfold-undo-btn" type="button" hidden
+      title="${esc(t.unfoldUndoTitle)}">↶ ${t.unfoldUndo}</button>
   </div>
 
   <!-- Row 3: Axis bar — rows and columns zones; cols aligns with grid data-col start -->

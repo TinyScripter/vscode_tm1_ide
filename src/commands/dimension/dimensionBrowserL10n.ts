@@ -178,6 +178,8 @@ export function buildDimensionBrowserL10n(): L10nMap {
     optDefaultElement: vscode.l10n.t('Default element'),
     optgroupPublic: vscode.l10n.t('Public'),
     optgroupPrivate: vscode.l10n.t('Private'),
+    // Chevron of the name field in the Save-Subset dialog (nameCombo.ts).
+    showExistingSubsets: vscode.l10n.t('Show existing subsets'),
     levelOption: vscode.l10n.t('Level {0}'),
     noVisibleElements: vscode.l10n.t('No visible elements — adjust the filter.'),
     enterName: vscode.l10n.t('Please enter a name.'),

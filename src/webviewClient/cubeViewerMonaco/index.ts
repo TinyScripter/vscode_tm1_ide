@@ -13,7 +13,7 @@
 
 import { vscode } from './vscodeApi';
 import { initDomRefs } from './dom';
-import { wireGridDblClick, wireGridKeys, wireUndoShortcut } from './editor';
+import { wireGridDblClick, wireUndoShortcut } from './editor';
 import { wireDragAndDrop } from './axis';
 import { wireMessageHandler, wireButtons } from './messaging';
 import { wireViewPicker } from './viewPicker';
@@ -21,16 +21,17 @@ import { wireViewSave } from './viewSave';
 import { wireContextMenu } from './contextMenu';
 import { wireFormatDialog } from './formatDialog';
 import { wireSelection } from './selection';
+import { wireGridKeyboard } from './gridKeyboard';
 import { wireMdxButton } from './mdxView';
 import { wirePaste } from './paste';
 import { wireClear } from './clear';
+import { wireTitleUnfold } from './titleUnfold';
 
 function bootstrap(): void {
   initDomRefs();
   wireMessageHandler();
   wireButtons();
   wireGridDblClick();
-  wireGridKeys();
   wireUndoShortcut();
   wireDragAndDrop();
   wireViewPicker();
@@ -38,9 +39,11 @@ function bootstrap(): void {
   wireContextMenu();
   wireFormatDialog();
   wireSelection();
+  wireGridKeyboard();
   wirePaste();
   wireClear();
   wireMdxButton();
+  wireTitleUnfold();
   // Signal extension that all message handlers are wired — triggers initData re-send if it was lost
   vscode.postMessage({ type: 'webviewReady' });
 }

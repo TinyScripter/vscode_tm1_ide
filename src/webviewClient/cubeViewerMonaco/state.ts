@@ -27,8 +27,9 @@ export interface CubeViewerState {
   existingViewIsPrivate: boolean;
   /** All server views (public + private) as last delivered by `viewsData`.
    *  Retained so the Save-View modal can default the priv/pub radio to how an
-   *  existing view of the typed name was previously saved. */
-  knownViews: Array<{ name: string; isPrivate: boolean }>;
+   *  existing view of the typed name was previously saved, and offer the names
+   *  in its name field. */
+  knownViews: Array<{ name: string; isPrivate: boolean; isMdx?: boolean }>;
   rowDims: string[];
   colDims: string[];
   titleDims: string[];

@@ -25,12 +25,62 @@ export function isSelected(ri: number, ci: number): boolean {
   return state.selection?.has(key(ri, ci)) ?? false;
 }
 
+let _focusCell: { ri: number; ci: number } | null = null;
+
 export function clearSelection(): void {
   if (!state.selection) state.selection = new Set();
-  if (state.selection.size === 0 && !state.selectionAnchor) return;
+  if (state.selection.size === 0 && !state.selectionAnchor && !_focusCell) return;
   state.selection.clear();
   state.selectionAnchor = null;
+  _focusCell = null;
   updateSelectionReadout();
+}
+
+export function getSelectionFocus(): { ri: number; ci: number } | null {
+  return _focusCell ?? state.selectionAnchor;
+}
+
+export function findDataCell(ri: number, ci: number): HTMLTableCellElement | null {
+  const refs = getRefs();
+  return refs.gridContainer.querySelector<HTMLTableCellElement>(
+    `td[data-ri="${ri}"][data-ci="${ci}"]:not(.row-label)`,
+  );
+}
+
+function _scrollCellIntoView(ri: number, ci: number): HTMLTableCellElement | null {
+  const td = findDataCell(ri, ci);
+  if (td) {
+    td.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    return td;
+  }
+  const refs = getRefs();
+  const rowPos = state.renderedRowIdx.indexOf(ri);
+  if (rowPos >= 0) {
+    const sample = refs.gridContainer.querySelector<HTMLTableRowElement>('tbody tr td[data-ri]');
+    const rowH = sample?.parentElement?.offsetHeight || 28;
+    const targetTop = Math.max(0, rowPos * rowH - Math.floor(refs.gridContainer.clientHeight / 2));
+    refs.gridContainer.scrollTop = targetTop;
+  }
+  return findDataCell(ri, ci);
+}
+
+/** Move selection to a single data cell (Excel-style keyboard navigation). */
+export function selectSingleCell(ri: number, ci: number, scroll = true): HTMLTableCellElement | null {
+  state.selectionAnchor = { ri, ci };
+  _focusCell = { ri, ci };
+  _setRectangle(ri, ci, ri, ci);
+  paintSelection();
+  return scroll ? _scrollCellIntoView(ri, ci) : findDataCell(ri, ci);
+}
+
+/** Extend rectangular selection from `selectionAnchor` to `(ri, ci)` (Shift+Arrow). */
+export function extendSelectionTo(ri: number, ci: number): void {
+  const anchor = state.selectionAnchor;
+  if (!anchor) { selectSingleCell(ri, ci); return; }
+  _focusCell = { ri, ci };
+  _setRectangle(anchor.ri, anchor.ci, ri, ci);
+  paintSelection();
+  _scrollCellIntoView(ri, ci);
 }
 
 function _setRectangle(r1: number, c1: number, r2: number, c2: number): void {
@@ -181,13 +231,6 @@ export function moveSelection(dr: number, dc: number, retried = false): void {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-/** The data cell at the selection anchor, if it is rendered. */
-export function anchorCell(): HTMLTableCellElement | null {
-  const a = state.selectionAnchor;
-  if (!a) return null;
-  return getRefs().gridContainer.querySelector<HTMLTableCellElement>(`td[data-ri="${a.ri}"][data-ci="${a.ci}"]`);
-}
-
 export function wireSelection(): void {
   const refs = getRefs();
 
@@ -201,6 +244,7 @@ export function wireSelection(): void {
     const ci = Number(td.dataset.ci);
 
     if (ev.shiftKey && state.selectionAnchor) {
+      _focusCell = { ri, ci };
       _setRectangle(state.selectionAnchor.ri, state.selectionAnchor.ci, ri, ci);
       paintSelection();
       ev.preventDefault();
@@ -213,12 +257,18 @@ export function wireSelection(): void {
       else state.selection.add(k);
       // Anchor only set when none exists, to keep ctrl-add additive
       if (!state.selectionAnchor) state.selectionAnchor = { ri, ci };
+      _focusCell = { ri, ci };
       paintSelection();
       ev.preventDefault();
       return;
     }
     // Plain click: anchor + single-cell, drag will extend
+    // Drop focus from any previously clicked toolbar button so Enter/Space
+    // act on the grid instead of re-triggering that button.
+    const ae = document.activeElement as HTMLElement | null;
+    if (ae?.tagName === 'BUTTON') { ae.blur?.(); }
     state.selectionAnchor = { ri, ci };
+    _focusCell = { ri, ci };
     _setRectangle(ri, ci, ri, ci);
     _dragging = true;
     paintSelection();
@@ -230,10 +280,10 @@ export function wireSelection(): void {
     const tgt = ev.target as Element | null;
     const td = tgt?.closest<HTMLTableCellElement>('td[data-ri][data-ci]');
     if (!_isDataCell(td)) return;
-    _setRectangle(
-      state.selectionAnchor.ri, state.selectionAnchor.ci,
-      Number(td.dataset.ri), Number(td.dataset.ci),
-    );
+    const ri = Number(td.dataset.ri);
+    const ci = Number(td.dataset.ci);
+    _focusCell = { ri, ci };
+    _setRectangle(state.selectionAnchor.ri, state.selectionAnchor.ci, ri, ci);
     paintSelection();
   });
 

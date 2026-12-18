@@ -21,9 +21,10 @@ import { state } from './state';
 import { subsetSaveInput, saveIsSafe, dynamicSavePlanForView } from './subsetSource';
 import { dynamicSaveExpression, dynamicSaveDefaultOn } from './pure';
 import type { DynamicSavePlan } from './pure';
-import { currentSubsetPick, truncateMdx } from './subset';
+import { currentSubsetPick, truncateMdx, subsetOptionLabel } from './subset';
 import { getL10n, fmt } from '../_shared/l10n';
 import { escCloses } from '../_shared/escCloses';
+import { attachNameCombo, type NameCombo } from '../_shared/nameCombo';
 import type { WebviewToHost } from './protocol';
 
 export {};
@@ -39,6 +40,9 @@ const L = getL10n();
  * has made a choice, re-evaluating must not silently flip it back.
  */
 let _dynTouched = false;
+
+/** Suggestion list of existing subsets under the name field. */
+let _combo: NameCombo | null = null;
 
 /**
  * The current dynamic-save offer, derived from the modal's inputs plus the live
@@ -178,6 +182,7 @@ export function _openSaveModal(): void {
 }
 
 export function _closeSaveModal(): void {
+  _combo?.close();
   (document.getElementById('save-modal') as HTMLElement).classList.remove('visible');
 }
 
@@ -221,6 +226,25 @@ export function initSaveModalHandlers(vscode: VsApi): void {
   const _saveNameEl = document.getElementById('save-name') as HTMLInputElement | null;
   if (_saveNameEl) {
     _saveNameEl.addEventListener('input', _syncDynamicSaveRow);
+    // Existing subsets of this hierarchy as a dropdown under the name field,
+    // filtered while typing. A picked entry also sets its scope (public and
+    // private may share the name); the `change` re-runs the dynamic offer.
+    // "Overwrite" stays the user's deliberate answer, as at `_openSaveModal`.
+    _combo = attachNameCombo(_saveNameEl, {
+      entries: () => state._knownSubsets.map((s) => ({
+        name: s.name, isPrivate: s.isPrivate, label: subsetOptionLabel(s.name, !!s.isDynamic),
+      })),
+      groupLabels: { public: L.optgroupPublic, private: L.optgroupPrivate },
+      toggleTitle: L.showExistingSubsets,
+      onPick: (s) => {
+        const radio = document.querySelector<HTMLInputElement>(
+          'input[name="save-priv"][value="' + (s.isPrivate ? 'private' : 'public') + '"]');
+        if (radio && !radio.checked) {
+          radio.checked = true;
+          radio.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      },
+    });
     // Enter finishes the dialog, as the focus comment at _openSaveModal promises.
     _saveNameEl.addEventListener('keydown', function (e: KeyboardEvent) {
       if (e.key !== 'Enter') { return; }

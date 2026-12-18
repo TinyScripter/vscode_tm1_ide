@@ -13,7 +13,7 @@ import { vscode } from './vscodeApi';
 import { getL10n } from '../_shared/l10n';
 import { computeZoneMoveAt, computeInsertIndex, computeAxisSwap, resolveMovedDimElements, replaceKey, addKeyAfter, removeKey, type Axes, type Zone } from './pivotPure';
 import { dimOfKey, hierKey, splitHierKey } from '../../utils/hierKeyPure';
-import { computeDropIndex, resolveDropPlacement } from './dropIndicatorPure';
+import { computeDropIndex, computeDropLinePos, findDropZone, resolveDropPlacement } from './dropIndicatorPure';
 import { pivotMatrixLocal } from './pivotMatrixPure';
 import { buildPivotedMdx } from './mdxPivotPure';
 import { axisBaseNamesFromMatrix } from './gridPure';
@@ -153,6 +153,21 @@ export function currentDimSubsetsAll(): Record<string, string[]> {
   return out;
 }
 
+/**
+ * Set expressions for the row+col dims whose selection IS an expression
+ * (`kind: 'expression'`), for `buildPivotedMdx#dimSets`. Rebuilt from names
+ * instead, such an axis would shrink to the members loaded so far — the N
+ * elements of an unfolded title, say, to one cell page.
+ */
+export function currentDimSetsAll(): Record<string, string> {
+  const out: Record<string, string> = {};
+  [...state.rowDims, ...state.colDims].forEach((d) => {
+    const sel = state.dimSelections[d];
+    if (sel?.kind === 'expression') { out[d] = sel.expression; }
+  });
+  return out;
+}
+
 function _currentDimElements(dim: string): string[] {
   // If user explicitly multi-selected header elements on this dim (Ctrl/Shift
   // click), use those — opening the dim browser then pre-selects exactly
@@ -271,11 +286,13 @@ export function clearElementFetchPending(dim?: string): void {
 /** Label of an axis/title entry: the dimension name, plus the hierarchy name
  *  as plain text when it is not the default one. Switching hierarchy happens
  *  in the dimension browser only (`rekeyHierarchy`). */
-function _makeKeyLabel(key: string, className: string): HTMLSpanElement {
+function _makeKeyLabel(key: string, className: string, withGrip = false): HTMLSpanElement {
   const { dim, hier } = splitHierKey(key);
   const lbl = document.createElement('span');
   lbl.className = className ? `${className} chip-label` : 'chip-label';
   lbl.title = key;
+  // The title label is the drag source itself, so it carries the grip in front of the name.
+  if (withGrip) { lbl.appendChild(_makeGrip()); }
   // The name shrinks to an ellipsis when the zone is narrow (the rows zone is
   // as wide as the row headers); the hierarchy name shrinks too (see css.ts .chip-hier).
   const name = document.createElement('span');
@@ -400,10 +417,16 @@ function _makeRemoveButton(key: string, inTitles: boolean): HTMLSpanElement | nu
   return x;
 }
 
+function _makeGrip(): HTMLSpanElement {
+  const grip = document.createElement('span');
+  grip.className = 'chip-grip';
+  grip.textContent = '⋮⋮';
+  return grip;
+}
+
 function _makeAxisChip(dim: string): HTMLSpanElement {
   const chip = document.createElement('span');
   chip.className = 'dim-chip';
-  chip.draggable = true;
   chip.dataset.draggableDim = dim;
   chip.dataset.dimName = dim;
 
@@ -428,6 +451,7 @@ function _makeAxisChip(dim: string): HTMLSpanElement {
 
   const x = _makeRemoveButton(dim, false);
 
+  chip.appendChild(_makeGrip());
   chip.appendChild(lbl);
   chip.appendChild(filter);
   if (add.textContent) { chip.appendChild(add); }
@@ -441,8 +465,7 @@ function _makeTitleGroup(dim: string): HTMLSpanElement {
   const hasSel = !!state.dimSelections[dim];
   if (hasSel) { group.classList.add('has-selection'); }
 
-  const lbl = _makeKeyLabel(dim, 'title-dim-label');
-  lbl.draggable = true;
+  const lbl = _makeKeyLabel(dim, 'title-dim-label', true);
   lbl.dataset.draggableDim = dim;
   lbl.dataset.dimName = dim;
   group.appendChild(lbl);
@@ -550,6 +573,7 @@ function _tryLocalPivot(
       cube: state.cubeName,
       rowDims: state.rowDims, colDims: state.colDims, titleDims: state.titleDims,
       dimSubsets: currentDimSubsetsAll(),
+      dimSets: currentDimSetsAll(),
       titleAssignments,
       suppressRows: isToggleOn(r.chkSuppRows),
       suppressCols: isToggleOn(r.chkSuppCols),
@@ -650,14 +674,26 @@ export function moveDimToZone(dim: string, target: string | undefined, beforeDim
   requestRefresh(); // re-execute so the grid matches the new layout, also mid-load
 }
 
-let _dragDim: string | null = null;
-let _ghost: HTMLElement | null = null;
+interface ActivePointerDrag {
+  dim: string;
+  sourceEl: HTMLElement;
+  startX: number;
+  startY: number;
+  pointerId: number;
+  active: boolean;
+}
+
+const DRAG_THRESHOLD_PX = 5;
+const DROP_ZONE_TOLERANCE_PX = 14;
+
+let _drag: ActivePointerDrag | null = null;
+let _floatingChip: HTMLElement | null = null;
+let _dropLine: HTMLElement | null = null;
 let _dropZone: HTMLElement | null = null;
 let _dropIndex = 0;
 
 /** Countable entries of a zone in display order: on rows/columns the
- *  chips, in the title zone the whole group (not the draggable label inside it).
- *  The placeholder carries none of these classes and therefore drops out. */
+ *  chips, in the title zone the whole group (not the draggable label inside it). */
 function _zoneEntries(zone: HTMLElement): HTMLElement[] {
   return Array.from(zone.querySelectorAll<HTMLElement>('.dim-chip, .title-chip-group'));
 }
@@ -674,86 +710,169 @@ function _zoneDims(zone: HTMLElement): string[] {
   return z === 'cols' ? state.colDims : z === 'titles' ? state.titleDims : state.rowDims;
 }
 
-/** Boxes of the entries that count for the index calculation — without the dragged one.
- *  Must be measured BEFORE the placeholder is set. */
+/** Boxes of the entries that count for the index calculation — without the dragged one. */
 function _entryRects(zone: HTMLElement, draggedDim: string): DOMRect[] {
   return _zoneEntries(zone)
     .filter((el) => _entryDim(el) !== draggedDim)
     .map((el) => el.getBoundingClientRect());
 }
 
-/** Place the placeholder at `index` of the countable entries. Move an existing
- *  node instead of rebuilding it, so that it does not flicker anew while wandering. */
-function _placeGhost(zone: HTMLElement, dim: string, index: number): void {
-  if (!_ghost) {
-    _ghost = document.createElement('span');
-    _ghost.className = 'drop-ghost';
-  }
-  _ghost.textContent = dim;
-  const entries = _zoneEntries(zone).filter((el) => _entryDim(el) !== dim);
-  zone.insertBefore(_ghost, entries[index] ?? null);
+/** Human-readable display text for the floating drag chip. */
+function _dragLabelText(key: string): string {
+  const { dim, hier } = splitHierKey(key);
+  return hier === (state.defaultHiers[dim] ?? dim) ? dim : `${dim} · ${hier}`;
 }
 
-function _removeGhost(): void {
-  _ghost?.remove();
+function _fallbackAnchorForZone(zone: HTMLElement): { x: number; top: number; height: number } {
+  const label = zone.querySelector<HTMLElement>('.zone-label');
+  if (label) {
+    const lr = label.getBoundingClientRect();
+    return { x: lr.right + 8, top: lr.top - 2, height: Math.max(24, lr.height + 4) };
+  }
+  const zr = zone.getBoundingClientRect();
+  return { x: zr.left + 12, top: zr.top + 8, height: Math.max(24, zr.height - 16) };
+}
+
+function _hideDropLine(): void {
+  if (_dropLine) { _dropLine.style.display = 'none'; }
+}
+
+function _showDropLine(zone: HTMLElement, rects: DOMRect[], index: number): void {
+  if (!_dropLine) {
+    _dropLine = document.createElement('div');
+    _dropLine.className = 'drop-indicator-line';
+    document.body.appendChild(_dropLine);
+  }
+  const pos = computeDropLinePos(rects, index, _fallbackAnchorForZone(zone));
+  _dropLine.style.display = 'block';
+  _dropLine.style.left = `${Math.round(pos.x - 1.5)}px`;
+  _dropLine.style.top = `${Math.round(pos.top)}px`;
+  _dropLine.style.height = `${Math.round(pos.height)}px`;
+}
+
+function _clearDragUi(dropZones: HTMLElement[]): void {
+  if (_drag && document.body.hasPointerCapture?.(_drag.pointerId)) {
+    document.body.releasePointerCapture(_drag.pointerId);
+  }
+  document.body.classList.remove('cv-dragging-dim');
+  document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+  dropZones.forEach((z) => z.classList.remove('drag-over'));
+  _floatingChip?.remove();
+  _floatingChip = null;
+  _dropLine?.remove();
+  _dropLine = null;
+  _dropZone = null;
+  _dropIndex = 0;
+  _drag = null;
 }
 
 export function wireDragAndDrop(): void {
   const r = getRefs();
   const dropZones: HTMLElement[] = [r.zoneRows, r.zoneCols, r.zoneTitles];
 
-  document.addEventListener('dragstart', (e: DragEvent) => {
+  document.addEventListener('pointerdown', (e: PointerEvent) => {
+    // A gesture whose release never arrived must not survive into the next one.
+    if (_drag) { _clearDragUi(dropZones); }
+    if (e.button !== 0) return;
     const tgt = e.target as Element | null;
-    const draggable = tgt?.closest<HTMLElement>('[data-draggable-dim]');
+    if (!tgt) return;
+    // Keep chip action buttons & title dropdowns clickable without initiating a drag.
+    if (tgt.closest('.chip-filter, .chip-add, .chip-x, .title-filter, .title-x, .title-combo')) return;
+    const draggable = tgt.closest<HTMLElement>('[data-draggable-dim]');
     if (!draggable) return;
-    _dragDim = draggable.dataset.draggableDim ?? null;
-    if (e.dataTransfer && _dragDim) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', _dragDim);
+    const dim = draggable.dataset.draggableDim;
+    if (!dim) return;
+    _drag = {
+      dim,
+      sourceEl: draggable.closest<HTMLElement>('.title-chip-group') ?? draggable,
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerId: e.pointerId,
+      active: false,
+    };
+  });
+
+  window.addEventListener('pointermove', (e: PointerEvent) => {
+    if (!_drag || e.pointerId !== _drag.pointerId) return;
+    // The release can get lost (e.g. outside the webview): a move without the
+    // primary button pressed ends the gesture instead of dragging on unpressed.
+    if ((e.buttons & 1) === 0) { _clearDragUi(dropZones); return; }
+    if (!_drag.active) {
+      if (Math.hypot(e.clientX - _drag.startX, e.clientY - _drag.startY) < DRAG_THRESHOLD_PX) return;
+      _drag.active = true;
+      // Keep receiving move/up for this pointer even when it leaves the webview.
+      try { document.body.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+      closeTitleCombo();
+      document.body.classList.add('cv-dragging-dim');
+      if (_drag.sourceEl.isConnected) { _drag.sourceEl.classList.add('dragging'); }
+      _floatingChip = document.createElement('div');
+      _floatingChip.className = 'drag-floating-chip';
+      _floatingChip.appendChild(_makeGrip());
+      const txt = document.createElement('span');
+      txt.textContent = _dragLabelText(_drag.dim);
+      _floatingChip.appendChild(txt);
+      document.body.appendChild(_floatingChip);
     }
-    setTimeout(() => { if (draggable.isConnected) draggable.classList.add('dragging'); }, 0);
+
+    if (_floatingChip) {
+      _floatingChip.style.left = `${e.clientX}px`;
+      _floatingChip.style.top = `${e.clientY}px`;
+    }
+
+    const hitId = findDropZone(
+      dropZones.map((z) => ({ id: z.dataset.zone ?? '', rect: z.getBoundingClientRect() })),
+      { x: e.clientX, y: e.clientY },
+      DROP_ZONE_TOLERANCE_PX,
+    );
+    const zone = hitId ? (dropZones.find((z) => z.dataset.zone === hitId) ?? null) : null;
+    dropZones.forEach((z) => z.classList.toggle('drag-over', z === zone));
+
+    if (!zone) {
+      _dropZone = null;
+      _hideDropLine();
+      return;
+    }
+
+    const rects = _entryRects(zone, _drag.dim);
+    const index = computeDropIndex(rects, { x: e.clientX, y: e.clientY });
+    const { resting } = resolveDropPlacement(_zoneDims(zone), _drag.dim, index);
+    _dropZone = zone;
+    _dropIndex = index;
+    // Resting position: the dimension is already there. Hide the indicator line
+    // so it does not promise a move that releasing will not perform.
+    if (resting) { _hideDropLine(); } else { _showDropLine(zone, rects, index); }
   });
 
-  document.addEventListener('dragend', () => {
-    document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
-    dropZones.forEach((z) => z.classList.remove('drag-over'));
-    _removeGhost();
-    _dragDim = null; _dropZone = null; _dropIndex = 0;
+  window.addEventListener('pointerup', (e: PointerEvent) => {
+    if (!_drag || e.pointerId !== _drag.pointerId) return;
+    const { active, dim } = _drag;
+    const targetZone = _dropZone;
+    const targetIndex = _dropIndex;
+    _clearDragUi(dropZones);
+    if (!active) return;
+
+    // Swallow the trailing click synthesized after a completed drag so nothing
+    // under the release point reacts accidentally.
+    const swallowClick = (ev: MouseEvent) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', swallowClick, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallowClick, true), 0);
+
+    if (!targetZone) return;
+    const { beforeDim, resting } = resolveDropPlacement(_zoneDims(targetZone), dim, targetIndex);
+    if (resting) return; // same position — no leaving of the saved view mode
+    moveDimToZone(dim, targetZone.dataset.zone, beforeDim);
   });
 
-  dropZones.forEach((zone) => {
-    zone.addEventListener('dragover', (e: DragEvent) => {
-      if (!_dragDim) return;
+  window.addEventListener('pointercancel', (e: PointerEvent) => {
+    if (_drag && e.pointerId === _drag.pointerId) { _clearDragUi(dropZones); }
+  });
+  window.addEventListener('blur', () => {
+    if (_drag) { _clearDragUi(dropZones); }
+  });
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && _drag?.active) {
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      dropZones.forEach((z) => z.classList.remove('drag-over'));
-      zone.classList.add('drag-over');
-      const index = computeDropIndex(_entryRects(zone, _dragDim), { x: e.clientX, y: e.clientY });
-      const { resting } = resolveDropPlacement(_zoneDims(zone), _dragDim, index);
-      _dropZone = zone; _dropIndex = index;
-      // Resting position: the dimension is already there. No placeholder, otherwise
-      // it promises a movement that releasing does not perform.
-      if (resting) { _removeGhost(); } else { _placeGhost(zone, _dragDim, index); }
-    });
-    zone.addEventListener('dragleave', (e: DragEvent) => {
-      if (!zone.contains(e.relatedTarget as Node)) {
-        zone.classList.remove('drag-over');
-        if (_dropZone === zone) { _removeGhost(); _dropZone = null; }
-      }
-    });
-    zone.addEventListener('drop', (e: DragEvent) => {
-      e.preventDefault();
-      dropZones.forEach((z) => z.classList.remove('drag-over'));
-      _removeGhost();
-      const dim = (e.dataTransfer?.getData('text/plain')) || _dragDim;
-      if (!dim) return;
-      // Use the LAST DISPLAYED index, do not measure again: the
-      // placeholder has shifted the chips behind it, so a second measurement
-      // could therefore differ from what the user saw.
-      const index = _dropZone === zone ? _dropIndex : _entryRects(zone, dim).length;
-      const { beforeDim, resting } = resolveDropPlacement(_zoneDims(zone), dim, index);
-      if (resting) return; // same position — no leaving of the saved view mode
-      moveDimToZone(dim, zone.dataset.zone, beforeDim);
-    });
+      _clearDragUi(dropZones);
+    }
   });
 }

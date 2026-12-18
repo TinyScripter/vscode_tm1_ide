@@ -1,7 +1,8 @@
 /**
  * Styles of the filterable dropdown (`webviewClient/_shared/filterCombo.ts`):
  * title elements and the view picker in the Cube Viewer, the subset picker in
- * the Dimension Browser.
+ * the Dimension Browser — and of the save-name fields with suggestions
+ * (`webviewClient/_shared/nameCombo.ts`) in both save dialogs.
  */
 export const FILTER_COMBO_CSS = `
     .title-combo { position: relative; display: inline-flex; }
@@ -84,4 +85,27 @@ export const FILTER_COMBO_CSS = `
       text-transform: uppercase; letter-spacing: .04em;
       color: var(--vscode-descriptionForeground);
     }
+    /* Save-name field with suggestions (nameCombo.ts): the text input stays,
+       a chevron inside its right edge opens the list of existing names. */
+    .name-combo { position: relative; display: block; }
+    .name-combo input.name-combo-input[type=text] { padding-right: 26px; }
+    .name-combo-toggle {
+      position: absolute; right: 1px; top: 1px; bottom: 1px; width: 24px;
+      border: none; background: transparent; color: var(--vscode-input-foreground);
+      cursor: pointer; padding: 0;
+    }
+    .name-combo-toggle::after {
+      content: '';
+      position: absolute; left: 50%; top: 50%;
+      width: 8px; height: 5px; margin: -2px 0 0 -4px;
+      background-color: currentColor; pointer-events: none;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M.6.6 4 4 7.4.6' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat center / contain;
+    }
+    .name-combo-toggle:hover,
+    .name-combo.is-open .name-combo-toggle {
+      background: color-mix(in srgb, var(--vscode-focusBorder) 12%, transparent);
+    }
+    /* Width comes from the field (set at open time), not from the picker caps. */
+    .name-combo-pop { min-width: 0; max-width: none; box-sizing: border-box; }
+    .name-combo-pop .title-combo-item { font-size: 12px; }
 `;

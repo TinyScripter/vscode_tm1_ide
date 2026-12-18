@@ -18,7 +18,7 @@ import { getL10n } from '../_shared/l10n';
 import { mdxMayLoseContent } from './mdxLossPure';
 import { rewriteMdxSlicer } from './mdxSlicerPure';
 import { ensureViewsFetched } from './viewPicker';
-import { parseViewOptionValue } from './viewPickerPure';
+import { parseViewOptionValue, viewOptionLabel } from './viewPickerPure';
 import { mdxSaveDefaultOn } from './viewSaveMode';
 import { buildCurrentMdx, effectiveInlineMdx, setInlineMdx } from './mdxBuild';
 import { escCloses } from '../_shared/escCloses';
@@ -26,6 +26,7 @@ import { fmt } from '../_shared/l10n';
 import { hasDisplayFormats } from '../../cubeViewer/displayFormatPure';
 import { embedDisplayFormats } from '../../cubeViewer/mdxFormatEmbedPure';
 import { showToast } from './dom';
+import { attachNameCombo, type NameCombo } from '../_shared/nameCombo';
 
 const L = getL10n();
 
@@ -44,6 +45,8 @@ interface ViewSaveDom {
 }
 
 let _dom: ViewSaveDom | null = null;
+/** Suggestion list of existing views under the name field. */
+let _combo: NameCombo | null = null;
 let _pendingMdx: string | null = null;
 /** The user's last explicit priv/pub choice (or the modal's open-default). Used
  *  so the live name listener can restore it when the typed name stops matching an
@@ -111,6 +114,7 @@ function _syncVisibilityForName(): void {
 export function refreshViewSaveVisibility(): void {
   if (!_dom || !_dom.modal.classList.contains('visible')) return;
   _syncVisibilityForName();
+  _combo?.refresh();
 }
 
 /** Prefill the shared save modal (name/overwrite/private radio) and show it.
@@ -186,6 +190,7 @@ function _open(): void {
 
 function _close(): void {
   _pendingMdx = null;
+  _combo?.close();
   _dom?.modal.classList.remove('visible');
 }
 
@@ -320,6 +325,21 @@ export function wireViewSave(): void {
   escCloses(d.modal, _close);
   // Live-update the priv/pub radio as the user types a name matching an existing view.
   d.name.addEventListener('input', _syncVisibilityForName);
+  // Existing views as a dropdown under the name field, filtered while typing.
+  // A picked entry also sets its visibility: a public and a private view may
+  // share the name, and the name lookup alone could land on the other one.
+  _combo = attachNameCombo(d.name, {
+    entries: () => state.knownViews.map((v) => ({ ...v, label: viewOptionLabel(v.name, !!v.isMdx) })),
+    groupLabels: { public: L.publicGroup, private: L.privateGroup },
+    toggleTitle: L.showExistingViews,
+    onPick: (v) => {
+      const radio = document.querySelector<HTMLInputElement>(
+        `input[name="view-save-priv"][value="${v.isPrivate ? 'private' : 'public'}"]`);
+      if (radio) { radio.checked = true; }
+      _userPriv = v.isPrivate ? 'private' : 'public';
+      d.overwrite.checked = true;
+    },
+  });
   d.asMdx.addEventListener('change', _syncFormatsRow);
   // Remember an explicit priv/pub choice so _syncVisibilityForName can restore it
   // when the typed name no longer matches an existing view.
