@@ -26,6 +26,7 @@ import type { RuleFormatConfig } from '../../tiLogicVisualizer/formatRulesText';
 import { listElementAttributeNames } from '../../tm1Rest/dimensionApi';
 import { openAreaDbBuilder } from './areaDbBuilder';
 import { parkRuleDraft, offerRuleDraftRecovery, clearRuleDraft } from './ruleDraftStore';
+import { sendToAgent } from '../../utils/agentChat';
 import { errMsg, rawErrMsg } from '../../utils/errMsg';
 import { registerWindow, unregisterWindow } from '../../workbench/windowRegistry';
 import type {
@@ -331,6 +332,17 @@ export class RuleEditorManager {
         case 'requestCopy': {
           try { await vscode.env.clipboard.writeText(typeof msg.text === 'string' ? msg.text : ''); }
           catch { /* clipboard write unavailable */ }
+          break;
+        }
+
+        case 'sendToAgent': {
+          await sendToAgent(msg.target, {
+            server: formatServerLabel(config),
+            object: `Cube rules "${cubeName}"`,
+            language: 'tm1rules',
+            code: msg.code, startLine: msg.startLine, endLine: msg.endLine,
+            unsaved: dirty,
+          });
           break;
         }
 

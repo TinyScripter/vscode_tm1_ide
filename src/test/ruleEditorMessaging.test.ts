@@ -129,6 +129,16 @@ describe('RuleEditorManager — message router', () => {
     expect(posted(panel)).toContainEqual({ type: 'pasteText', text: 'clip' });
   });
 
+  it('sendToAgent — copies the code with server, cube and unsaved note', async () => {
+    (vscode.window as any).setStatusBarMessage = vi.fn();
+    const { route } = await setup();
+    await route({ type: 'codeChanged', code: "['A'] = N: 1;" });
+    await route({ type: 'sendToAgent', target: 'clipboard', code: "['A'] = N: 1;", startLine: 1, endLine: 1 });
+    const text = vi.mocked(vscode.env.clipboard.writeText).mock.calls[0][0];
+    expect(text).toContain('TM1 server: tm1:8001\nCube rules "Sales", line 1\n');
+    expect(text).toContain('unsaved changes');
+  });
+
   it('save — clean rules persist and post saveSuccess', async () => {
     const { panel, route } = await setup();
     await route({ type: 'save', rulesText: 'NEW' });

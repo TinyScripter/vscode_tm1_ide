@@ -3096,6 +3096,21 @@
           ],
           "description": "%config.tm1.cubeViewer.copyDecimalSeparator.description%"
         },
+        "tm1.aiChat.target": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "claudeCode",
+            "builtIn"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "%config.tm1.aiChat.target.auto%",
+            "%config.tm1.aiChat.target.claudeCode%",
+            "%config.tm1.aiChat.target.builtIn%"
+          ],
+          "description": "%config.tm1.aiChat.target.description%"
+        },
         "tm1.timeoutMs": {
           "type": "number",
           "default": 0,

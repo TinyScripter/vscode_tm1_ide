@@ -16,6 +16,8 @@ import { fetchProcessEtag } from '../../../tm1Rest/processApi';
 import { isSaveConflict } from '../../../tm1Rest/httpError';
 import { resolveDir, serverConfigForFileStrict } from '../../../providers/serverConfigForFile';
 import { errMsg } from '../../../utils/errMsg';
+import { sendToAgent } from '../../../utils/agentChat';
+import { processAgentContext } from '../messaging';
 import { mergeVariableColumns } from '../../../utils/processVariablesUi';
 import type { ProcessVariable } from '../../../tm1Rest/transport/types';
 import { attachProcessPanel } from '../openPanel';
@@ -234,6 +236,11 @@ export class ProcessFileEditorProvider implements vscode.CustomTextEditorProvide
         case 'debugStart':
           if (await session.beforeServerWrite(true)) { return false; }
           if (msg.type === 'debugStart') { refuseDebugStart(panel); }
+          return true;
+        // An unbound file must not name the active server as its own.
+        case 'sendToAgent':
+          if (bound) { return false; }
+          await sendToAgent(msg.target, processAgentContext(process.name, undefined, false, msg));
           return true;
         case 'saveAs': return !(await session.beforeServerWrite(false));
         case 'fileModeProbeResult': this.probeAnswer?.(msg); return true;

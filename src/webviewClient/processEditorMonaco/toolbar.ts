@@ -16,6 +16,7 @@ import { getBreakpoints } from './breakpoints';
 import { isDebugging, isDebugPaused, requestDebugStart, sendDebugCommand } from './debug';
 import { initFormatMenu } from './formatMenu';
 import { initEditMenu } from '../_shared/editMenu';
+import { initAgentActions } from '../_shared/agentActions';
 import { initLintMenu } from './lintMenu';
 import { getL10n } from '../_shared/l10n';
 
@@ -114,5 +115,6 @@ export function initToolbar(): void {
   });
   initFormatMenu();
   initEditMenu(editor);
+  initAgentActions(editor, (m) => vscode.postMessage({ ...m, section: sharedState.currentSection }));
   initLintMenu();
 }

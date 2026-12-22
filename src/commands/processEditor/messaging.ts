@@ -16,6 +16,8 @@ import { getPanelTitle } from './processEditorUtils';
 import { lintAllSections } from './processEditorLint';
 import { postV12Mode } from './lifecycle';
 import { errMsg } from '../../utils/errMsg';
+import { sendToAgent } from '../../utils/agentChat';
+import type { AgentContext } from '../../utils/agentContextPure';
 import {
   _debugSessions, _sessions, type PanelSession,
   capitalizeSection, serverLabel,
@@ -113,6 +115,20 @@ export function hydratePanel(session: PanelSession): void {
   }
 }
 
+/** What an AI agent is told about code selected in a process editor. */
+export function processAgentContext(
+  processName: string, server: string | undefined, unsaved: boolean,
+  msg: Extract<WebviewToHost, { type: 'sendToAgent' }>,
+): AgentContext {
+  return {
+    server,
+    object: `Process "${processName}", section ${capitalizeSection(msg.section)}`,
+    language: 'ti',
+    code: msg.code, startLine: msg.startLine, endLine: msg.endLine,
+    unsaved,
+  };
+}
+
 // ── Dispatch table ──────────────────────────────────────────────
 // Exhaustive over WebviewToHost: a missing `type` is a compile error.
 const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
@@ -199,6 +215,11 @@ const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
   requestCopy: async (msg) => {
     try { await vscode.env.clipboard.writeText(typeof msg.text === 'string' ? msg.text : ''); }
     catch { /* clipboard write unavailable */ }
+  },
+
+  sendToAgent: async (msg, ctx) => {
+    const server = serverLabel(ctx.serverKey, ctx.config);
+    await sendToAgent(msg.target, processAgentContext(ctx.processName, server, ctx.session.dirty, msg));
   },
 
   save: async (rawMsg, ctx) => {

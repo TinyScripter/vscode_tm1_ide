@@ -219,5 +219,9 @@
   "tm1.sortOrder.title": "Sort Order…",
   "tm1.compareConsolidations.title": "Compare Consolidations…",
   "tm1.saveDataAll.title": "SaveDataAll",
-  "tm1.exportCubeData.title": "Export Cube Data…"
+  "tm1.exportCubeData.title": "Export Cube Data…",
+  "config.tm1.aiChat.target.description": "AI chat that \"Send to AI Chat\" in the process and rule editor fills.",
+  "config.tm1.aiChat.target.auto": "Claude Code if installed, otherwise the chat of the editor (GitHub Copilot, Kiro)",
+  "config.tm1.aiChat.target.claudeCode": "Claude Code: opens a new conversation in the side bar (version 2.1.330 or later)",
+  "config.tm1.aiChat.target.builtIn": "Chat of the editor: GitHub Copilot in VS Code, the Kiro chat in Kiro"
 }

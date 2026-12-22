@@ -193,6 +193,7 @@ export enum ExtensionMode { Production = 1, Development = 2, Test = 3 }
 export enum InputBoxValidationSeverity { Info = 1, Warning = 2, Error = 3 }
 
 export const env = {
+  appName: 'Visual Studio Code',
   language: 'en',
   clipboard: {
     readText: vi.fn().mockResolvedValue(''),
@@ -496,3 +497,5 @@ export class DocumentSymbol {
     public readonly selectionRange: Range,
   ) {}
 }
+
+export const extensions = { getExtension: vi.fn((_id: string): unknown => undefined) };

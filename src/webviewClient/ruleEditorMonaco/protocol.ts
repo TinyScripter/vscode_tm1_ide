@@ -8,6 +8,7 @@
  * (`src/webviewClient/ruleEditorMonaco/index.ts`).
  */
 
+import type { AgentCodeMsg } from '../_shared/agentProtocol';
 import type { RuleFormatConfig } from '../../tiLogicVisualizer/formatRulesText';
 import type { RulesLintConfig } from '../../tiLogicVisualizer/rulesLinter/ruleConfig';
 import type { RulesLintDiagnose } from '../../tiLogicVisualizer/rulesLinter';
@@ -75,6 +76,7 @@ export type WebviewToHost =
   | { type: 'openExternal'; url: string }
   | { type: 'requestPaste' }
   | { type: 'requestCopy'; text: string }
+  | AgentCodeMsg
   | { type: 'save'; rulesText: string; resolvedEtag?: string }
   | {
       type: 'getCompletions';

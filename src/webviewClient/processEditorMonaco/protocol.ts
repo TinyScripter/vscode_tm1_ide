@@ -13,6 +13,7 @@
  */
 
 export type { SectionKey } from './sectionTypes';
+import type { AgentCodeMsg } from '../_shared/agentProtocol';
 import type { ParamAsk, ParamsAnswer } from '../_shared/paramPromptProtocol';
 import type { SectionKey } from './sectionTypes';
 import type { TiFormatConfig } from '../../tiLogicVisualizer/formatRules';
@@ -213,6 +214,7 @@ export type WebviewToHost =
   | { type: 'openProcess'; name: string }
   | { type: 'requestPaste' }
   | { type: 'requestCopy'; text: string }
+  | (AgentCodeMsg & { section: SectionKey })
   | ({ type: 'save' | 'saveAs' | 'execute' } & EditorSnapshot)
   // `fresh`: the DataSource tab asks once per open panel and wants the server's
   // current list, not the 5-minute name cache (E2E sec-F3).

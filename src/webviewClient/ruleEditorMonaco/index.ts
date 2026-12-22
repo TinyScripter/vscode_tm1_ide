@@ -15,6 +15,7 @@ import { formatRules, setFormatConfig } from './format';
 import { initFormatMenu, renderFormatMenu } from './formatMenu';
 import { initLintMenu, onRulesLintConfig } from './lintMenu';
 import { initEditMenu } from '../_shared/editMenu';
+import { initAgentActions } from '../_shared/agentActions';
 import { initLinter, receiveLintResults, receiveCompileResults, clearCompileResults } from './linter';
 import {
   registerWordCompletions, registerContextCompletions, registerBangCompletions,
@@ -284,6 +285,7 @@ function doFormat(): void {
 initFormatMenu((m) => vscode.postMessage(m), doFormat);
 initLintMenu((m) => vscode.postMessage(m));
 initEditMenu(editor);
+initAgentActions(editor, (m) => vscode.postMessage(m));
 
 editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
   if (dirty) { doSave(); }

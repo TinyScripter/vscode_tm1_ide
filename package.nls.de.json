@@ -219,5 +219,9 @@
   "tm1.sortOrder.title": "Sortierung…",
   "tm1.compareConsolidations.title": "Konsolidierungen vergleichen…",
   "tm1.saveDataAll.title": "SaveDataAll",
-  "tm1.exportCubeData.title": "Würfeldaten exportieren…"
+  "tm1.exportCubeData.title": "Würfeldaten exportieren…",
+  "config.tm1.aiChat.target.description": "KI-Chat, den „An KI-Chat senden“ im Prozess- und Rule-Editor befüllt.",
+  "config.tm1.aiChat.target.auto": "Claude Code, falls installiert, sonst der Chat des Editors (GitHub Copilot, Kiro)",
+  "config.tm1.aiChat.target.claudeCode": "Claude Code: öffnet eine neue Unterhaltung in der Seitenleiste (ab Version 2.1.330)",
+  "config.tm1.aiChat.target.builtIn": "Chat des Editors: GitHub Copilot in VS Code, der Kiro-Chat in Kiro"
 }

@@ -35,6 +35,8 @@ export function buildRuleEditorMonacoL10n(): L10nMap {
     edOutdent: vscode.l10n.t('Outdent'),
     edComment: vscode.l10n.t('Comment'),
     edUncomment: vscode.l10n.t('Uncomment'),
+    agentSend: vscode.l10n.t('Send to AI Chat'),
+    agentCopy: vscode.l10n.t('Copy for AI Agent'),
 
     // banners
     rulesSavedSuccessfully: vscode.l10n.t('Rules saved successfully.'),

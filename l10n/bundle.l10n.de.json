@@ -3543,5 +3543,10 @@
   "{0} cells: this can take long and load the server heavily, even with suppression.": "{0} Zellen: Das kann lange dauern und den Server stark belasten, auch mit Nullunterdrückung.",
   "No dimension selected.": "Keine Dimension gewählt.",
   "Show existing views": "Vorhandene Views anzeigen",
-  "Show existing subsets": "Vorhandene Subsets anzeigen"
+  "Show existing subsets": "Vorhandene Subsets anzeigen",
+  "Send to AI Chat": "An KI-Chat senden",
+  "Copy for AI Agent": "Für KI-Agenten kopieren",
+  "Copied with TM1 context.": "Mit TM1-Kontext kopiert.",
+  "The AI chat could not be filled. The code is in the clipboard — paste it into the chat.": "Der KI-Chat konnte nicht befüllt werden. Der Code liegt in der Zwischenablage — bitte in den Chat einfügen.",
+  "Pasted into the Kiro chat. If it is missing there, press Ctrl+V.": "In den Kiro-Chat eingefügt. Falls dort nichts steht, Strg+V drücken."
 }

@@ -43,6 +43,7 @@ Write TurboIntegrator processes and rules with autocomplete, a configurable lint
 - Autocomplete for TI functions, variables, cubes, dimensions and hierarchies, also inside string arguments.
 - Linter with per-server rule sets and quick fixes; formatter, snippets, templates and a server compile check on every save.
 - Debugger with breakpoints, conditions, stepping and a variables panel. Run with Coverage marks the lines one run reached.
+- Right-click selected code: *Send to AI Chat* or *Copy for AI Agent*, with server, process, section and line numbers, so an agent finds the object over MCP. Also in the rule editor.
 - Data source editor for files and ODBC, with a preview read by the server. TI console for statements without a process.
 
 ### Rule editor
@@ -138,6 +139,7 @@ All settings start with `tm1.` and are described in the Settings UI. The ones yo
 - `tm1.timeoutMs` (default 0 = none): HTTP inactivity timeout. A busy server may compute for a long time without sending data, so only set it if you need a cap.
 - `tm1.v12Mode`: flags TI functions that no longer exist in TM1 12.
 - `tm1.cubeViewer.copyDecimalSeparator`: decimal separator for copied cells, so Excel reads them as numbers. `auto` follows the OS locale.
+- `tm1.aiChat.target`: the chat *Send to AI Chat* fills. `auto` takes Claude Code if installed, otherwise the editor's own chat (GitHub Copilot, or Kiro's chat in Kiro).
 - `tm1.nativeApiPath`: TM1 `bin64` directory for TM1 Top, if it is not in a standard IBM installation directory.
 
 ---

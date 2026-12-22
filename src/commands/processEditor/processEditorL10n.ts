@@ -26,6 +26,8 @@ export function buildProcessEditorL10n(): L10nMap {
     edOutdent: vscode.l10n.t('Outdent'),
     edComment: vscode.l10n.t('Comment'),
     edUncomment: vscode.l10n.t('Uncomment'),
+    agentSend: vscode.l10n.t('Send to AI Chat'),
+    agentCopy: vscode.l10n.t('Copy for AI Agent'),
     execute: vscode.l10n.t('Run'),
     executeTitle: vscode.l10n.t('Run (Ctrl+F5)'),
     debugTitle: vscode.l10n.t('Start debugging (F5)'),

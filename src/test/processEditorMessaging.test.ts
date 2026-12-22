@@ -325,6 +325,15 @@ describe('handleMessage — processEditor', () => {
     expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('to-copy');
   });
 
+  it('sendToAgent — copies the code with process and section', async () => {
+    (vscode.window as any).setStatusBarMessage = vi.fn();
+    const panel = makePanel();
+    await handleMessage(testSession(panel, KEY, 'Proc', 'srv', CONFIG), {
+      type: 'sendToAgent', target: 'clipboard', section: 'epilog', code: 'nX = 1;', startLine: 3, endLine: 3,
+    }, REOPEN);
+    expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('Process "Proc", section Epilog, line 3'));
+  });
+
   // ─── openExternal ────────────────────────────────────────────────────────────
 
   // What is checked is the TARGET, not just the call: `openExternal` receives a
