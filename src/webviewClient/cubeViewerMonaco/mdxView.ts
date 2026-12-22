@@ -6,7 +6,7 @@
  * of "what the viewer is asking for", not a string the server actually ran.
  */
 
-import { state } from './state';
+import { discardGridTweaks, state } from './state';
 import { escCloses } from '../_shared/escCloses';
 import { applyMdxToPopup } from '../_shared/mdxPopupApply';
 import { hasMdxPopupBundle, loadedMdxPopupEditor, loadMdxPopupEditor } from '../_shared/mdxPopupLoader';
@@ -107,6 +107,15 @@ export function wireMdxButton(): void {
       const mdx = _getReadValue(text).trim();
       if (!mdx) { showToast(L.mdxEmpty, 'error'); return; }
       setInlineMdx(mdx);
+      // The text now says what is on every axis and in the context, as when a
+      // view is opened. An older pick would win over it on the next refresh or
+      // pivot and put its names back in place of the new expression.
+      const picked = Object.keys(state.dimSelections);
+      if (picked.length > 0) {
+        state.dimSelections = {};
+        vscode.postMessage({ type: 'applyDimSelections', selections: Object.fromEntries(picked.map((d) => [d, null])) });
+      }
+      discardGridTweaks();
       // Sync the suppress (0 rows / 0 columns) buttons to the pasted MDX's
       // per-axis NON EMPTY so they reflect what is actually executed.
       const ne = detectNonEmptyAxes(mdx);

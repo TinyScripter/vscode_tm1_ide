@@ -151,3 +151,31 @@ export function axisOf(segment: string): AxisRef | null {
   if (index === 1) { return { kind: 'rows', index }; }
   return { kind: null, index };
 }
+
+export interface AxisGroup {
+  /** Segment text, commas included; `join(',')` over all groups is lossless. */
+  text: string;
+  /** Axis ordinal, or null for a trailing fragment that carries no `ON …`. */
+  index: number | null;
+}
+
+/**
+ * Regroup the raw comma-split segments into one entry per axis. A clause with
+ * several dimensions puts top-level commas *inside* an axis segment, so the raw
+ * split alone would tear an axis apart: everything up to and including the
+ * segment that carries the `ON <axis>` belongs together.
+ */
+export function groupByAxis(segments: string[]): AxisGroup[] {
+  const groups: AxisGroup[] = [];
+  let buf: string[] = [];
+  for (const seg of segments) {
+    buf.push(seg);
+    const axis = axisOf(seg);
+    if (axis) {
+      groups.push({ text: buf.join(','), index: axis.index });
+      buf = [];
+    }
+  }
+  if (buf.length) { groups.push({ text: buf.join(','), index: null }); }
+  return groups;
+}

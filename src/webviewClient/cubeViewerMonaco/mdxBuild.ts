@@ -17,9 +17,10 @@ import { splitHierKey } from '../../utils/hierKeyPure';
 import { altHiersOf, state } from './state';
 import { getRefs, isToggleOn } from './dom';
 import { collapseMemberSet, memberRef, dimSet, crossjoinAll, selectStatement } from './mdxParts';
-import { mapAxisFactorForDim } from '../../mdx/axisFactorsPure';
+import { axisFactorForDim, mapAxisFactorForDim } from '../../mdx/axisFactorsPure';
+import { parseSelect } from '../../mdx/selectAxesPure';
 import { buildAxisSetMdx } from '../../cubeViewer/axisMdxPure';
-import { setDimensionProperty } from '../../mdx/dimensionPropertiesPure';
+import { detectDimensionProperties, setDimensionProperty } from '../../mdx/dimensionPropertiesPure';
 import { axisIndexForDim } from './aliasMdxSyncPure';
 
 /**
@@ -38,6 +39,53 @@ function _dimSetFromSel(dim: string): string | null {
   return buildAxisSetMdx(dim, sel);
 }
 
+/** The statement an open MDX view runs, without collapse state or a pending
+ *  local narrowing; `null` for a native view. */
+function _statementMdx(): string | null {
+  return state.isMdxView ? state.lastInlineMdx ?? state.originalMdx : null;
+}
+
+/**
+ * The set expression `dim` has in the open MDX view, or `null` (native view,
+ * dimension on no axis, a set that combines several dimensions).
+ *
+ * Every rebuild of an axis asks here before it falls back to names: the loaded
+ * names are what survived zero suppression and paging, so writing them out
+ * turned a `FILTER(…)` into a fixed list (bug report 2026-12-22).
+ */
+export function dimSetFromStatement(dim: string): string | null {
+  const mdx = _statementMdx();
+  const set = mdx ? axisFactorForDim(mdx, dim, altHiersOf(dim)) : null;
+  // A line comment at the end would swallow whatever follows the set.
+  return set && /(?:--|\/\/)[^\n]*$/.test(set) ? `${set}\n` : set;
+}
+
+/**
+ * Put back what a rebuilt SELECT lacks: the display properties of the axis
+ * dimensions and, for an MDX view, the `WITH` clause its sets may refer to.
+ */
+export function restoreStatementParts(rebuilt: string): string {
+  const old = _statementMdx();
+  // A native view keeps its display alias on `Subset.Alias`; an MDX view has no
+  // axis subsets, so the only surviving carrier is a `DIMENSION PROPERTIES`
+  // clause in the text itself. Without this, saving a native/fresh axis as an
+  // MDX view (viewSave.ts path 3) silently dropped every alias pick — the same
+  // choice already applies fine once the view IS MDX, via `syncAliasIntoMdx`,
+  // which this reuses (`setDimensionProperty`) so both write paths agree on shape.
+  // The statement wins: an alias pick is written into it at once, so a
+  // difference means the user typed another one since.
+  const props = { ...state.dimAliases, ...(old ? detectDimensionProperties(old) : {}) };
+  const mdx = Object.entries(props).reduce((acc, [dim, alias]) => {
+    if (!alias) return acc;
+    const axisIndex = axisIndexForDim(dim, state.rowDims, state.colDims);
+    if (axisIndex === null) return acc;
+    const { dim: d, hier } = splitHierKey(dim);
+    return setDimensionProperty(acc, d, hier, alias, axisIndex);
+  }, rebuilt);
+  const pre = (old && parseSelect(old)?.pre.slice(0, -'SELECT'.length)) || '';
+  return pre.trim() ? pre + mdx : mdx;
+}
+
 /**
  * Build axis set EXACTLY from matrix tuples returned by the server.
  * Avoids blind CROSSJOIN of per-dim unique elements (which over-generates tuples
@@ -46,6 +94,9 @@ function _dimSetFromSel(dim: string): string | null {
  *
  * Falls back to CROSSJOIN of per-dim sets when matrix lacks tuples OR when
  * the user has set explicit dimSelections (drill from dim-browser).
+ *
+ * An MDX view comes first: a dimension without a selection keeps the set
+ * expression it has in the statement (`dimSetFromStatement`).
  */
 function _buildAxisExpr(axis: 'row' | 'col'): string {
   const m = state.lastMatrix;
@@ -54,9 +105,10 @@ function _buildAxisExpr(axis: 'row' | 'col'): string {
 
   const hasAnySel = dims.some((d) => _dimSetFromSel(d) !== null);
   const tuples = axis === 'row' ? m?.rowTuples : m?.colTuples;
+  const kept = dims.map((d) => dimSetFromStatement(d));
 
   // Preferred: exact tuples from the matrix (NativeView's actual subset).
-  if (!hasAnySel && tuples && tuples.length > 0) {
+  if (!hasAnySel && kept.includes(null) && tuples && tuples.length > 0) {
     const tupleRefs = tuples.map((t) => {
       if (dims.length === 1) {
         return memberRef(dims[0], t[0] ?? '');
@@ -68,11 +120,10 @@ function _buildAxisExpr(axis: 'row' | 'col'): string {
   }
 
   // Fallback: per-dim sets joined via CROSSJOIN.
-  const perDim = dims.map((d) => {
-    const sel = _dimSetFromSel(d);
-    if (sel) return sel;
+  const perDim = dims.map((d, idx) => {
+    const set = _dimSetFromSel(d) ?? kept[idx];
+    if (set) return set;
     if (tuples && tuples.length > 0) {
-      const idx = dims.indexOf(d);
       const seen = new Set<string>();
       const names: string[] = [];
       tuples.forEach((t) => {
@@ -82,7 +133,6 @@ function _buildAxisExpr(axis: 'row' | 'col'): string {
       return dimSet(d, names);
     }
     const flat = axis === 'row' ? (m?.rowElements ?? []) : (m?.colElements ?? []);
-    const idx = dims.indexOf(d);
     return dimSet(d, idx === 0 ? Array.from(new Set(flat)) : []);
   });
   return crossjoinAll(perDim);
@@ -104,28 +154,14 @@ export function buildCurrentMdx(): string {
     if (v) titleMembers.push(memberRef(d, v));
   });
 
-  const base = selectStatement({
+  return restoreStatementParts(selectStatement({
     cube,
     rowSet,
     colSet,
     titleMembers,
     suppressRows: suppRows,
     suppressCols: suppCols,
-  });
-
-  // A native view keeps its display alias on `Subset.Alias`; an MDX view has no
-  // axis subsets, so the only surviving carrier is a `DIMENSION PROPERTIES`
-  // clause in the text itself. Without this, saving a native/fresh axis as an
-  // MDX view (viewSave.ts path 3) silently dropped every alias pick — the same
-  // choice already applies fine once the view IS MDX, via `syncAliasIntoMdx`,
-  // which this reuses (`setDimensionProperty`) so both write paths agree on shape.
-  return Object.entries(state.dimAliases || {}).reduce((mdx, [dim, alias]) => {
-    if (!alias) return mdx;
-    const axisIndex = axisIndexForDim(dim, state.rowDims, state.colDims);
-    if (axisIndex === null) return mdx;
-    const { dim: d, hier } = splitHierKey(dim);
-    return setDimensionProperty(mdx, d, hier, alias, axisIndex);
-  }, base);
+  }));
 }
 
 /**
@@ -162,8 +198,8 @@ export function effectiveInlineMdx(): string | null {
  * noticed until now (click test 2026-08-23).
  *
  * Derived instead of carried forward, for two reasons:
- *  - `buildCurrentMdx` is NOT suitable here. It rebuilds the axis from the
- *    matrix tuples and thereby discards the existing expression: the first
+ *  - `buildCurrentMdx` is NOT suitable here. It rebuilds the statement, and an
+ *    axis whose sets it cannot separate comes from the matrix tuples: the first
  *    attempt (`10196166`, reverted in `063fab53`) boiled
  *    `DRILLDOWNMEMBER`/`TM1FILTERBYLEVEL` down to a flat tuple list, lost an
  *    axis dimension and wrote display names (alias) instead of element names.

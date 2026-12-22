@@ -7,7 +7,7 @@
  */
 
 import { altHiersOf, state } from './state';
-import { effectiveInlineMdx, setInlineMdx } from './mdxBuild';
+import { dimSetFromStatement, effectiveInlineMdx, restoreStatementParts, setInlineMdx } from './mdxBuild';
 import { getRefs, isToggleOn } from './dom';
 import { vscode } from './vscodeApi';
 import { getL10n } from '../_shared/l10n';
@@ -23,6 +23,7 @@ import { _dispElem } from './gridLabels';
 import { requestRefresh } from './refreshBridge';
 import { attachTitleCombo, closeTitleCombo } from '../_shared/filterCombo';
 import { axisFactorForDim } from '../../mdx/axisFactorsPure';
+import { buildAxisSetMdx } from '../../cubeViewer/axisMdxPure';
 import { clearSelection } from './selection';
 
 const L = getL10n();
@@ -154,16 +155,23 @@ export function currentDimSubsetsAll(): Record<string, string[]> {
 }
 
 /**
- * Set expressions for the row+col dims whose selection IS an expression
- * (`kind: 'expression'`), for `buildPivotedMdx#dimSets`. Rebuilt from names
- * instead, such an axis would shrink to the members loaded so far — the N
- * elements of an unfolded title, say, to one cell page.
+ * Set expressions for the row+col dims that are not a list of names, for
+ * `buildPivotedMdx#dimSets`. Rebuilt from names instead, such an axis would
+ * shrink to the members loaded so far — the N elements of an unfolded title,
+ * say, to one cell page.
+ *
+ * The user's selection wins; without one, the dimension keeps the set it has
+ * in the open MDX view. Picked names and a local focus have no entry here, so
+ * their names apply (`currentDimSubsetsAll`).
  */
 export function currentDimSetsAll(): Record<string, string> {
   const out: Record<string, string> = {};
   [...state.rowDims, ...state.colDims].forEach((d) => {
     const sel = state.dimSelections[d];
-    if (sel?.kind === 'expression') { out[d] = sel.expression; }
+    if (sel?.kind === 'elements' && sel.names.length > 0) { return; }
+    if (!sel && state.localFocus?.dim === d && state.localFocus.visible.size > 0) { return; }
+    const set = sel && sel.kind !== 'elements' ? buildAxisSetMdx(d, sel) : dimSetFromStatement(d);
+    if (set) { out[d] = set; }
   });
   return out;
 }
@@ -569,7 +577,7 @@ function _tryLocalPivot(
     const r = getRefs();
     const titleAssignments = _titleAssignmentsFromDom();
     state.titleAssignments = titleAssignments;
-    setInlineMdx(buildPivotedMdx({
+    setInlineMdx(restoreStatementParts(buildPivotedMdx({
       cube: state.cubeName,
       rowDims: state.rowDims, colDims: state.colDims, titleDims: state.titleDims,
       dimSubsets: currentDimSubsetsAll(),
@@ -577,7 +585,7 @@ function _tryLocalPivot(
       titleAssignments,
       suppressRows: isToggleOn(r.chkSuppRows),
       suppressCols: isToggleOn(r.chkSuppCols),
-    }));
+    })));
     state._mdxAxisDirty = false;
   }
   // Without this, "Keep only" would retain the base lists of the PREVIOUS axis layout.

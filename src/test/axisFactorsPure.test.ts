@@ -207,6 +207,23 @@ describe('axisFactorForDim', () => {
     expect(axisFactorForDim(mdx, 'B')).toBe('{[B].[B].MEMBERS}');
   });
 
+  it('strips several DIMENSION PROPERTIES entries, whose comma is no axis separator', () => {
+    const mdx = 'SELECT {[A].[A].MEMBERS} * {[B].[B].MEMBERS} DIMENSION PROPERTIES [A].[A].[T], [B].[B].[T] ON 0 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'A')).toBe('{[A].[A].MEMBERS}');
+    expect(mapAxisFactorForDim(mdx, 'A', (f) => `W(${f})`)).toBe(mdx.replace('{[A].[A].MEMBERS}', 'W({[A].[A].MEMBERS})'));
+  });
+
+  it('leaves NON EMPTY and comments in front of the set out of the factor', () => {
+    const mdx = 'SELECT /* cols */ NON EMPTY{[A].[A].MEMBERS} ON 0,\n-- rows\nNON EMPTY CROSSJOIN({[B].[B].[x]}, {[C].[C].[y]}) ON 1 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'A')).toBe('{[A].[A].MEMBERS}');
+    expect(axisFactorForDim(mdx, 'C')).toBe('{[C].[C].[y]}');
+  });
+
+  it('matches dimension names regardless of case, like TM1', () => {
+    expect(axisFactorForDim('SELECT {[month].[MONTH].[M1]:[month].[month].[M12]} ON 0 FROM [Cube]', 'Month'))
+      .toBe('{[month].[MONTH].[M1]:[month].[month].[M12]}');
+  });
+
   it('tolerates garbage instead of MDX', () => {
     expect(axisFactorForDim('', 'B')).toBeNull();
     expect(axisFactorForDim('kein mdx', 'B')).toBeNull();

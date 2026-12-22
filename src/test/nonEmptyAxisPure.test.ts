@@ -86,6 +86,14 @@ describe('setNonEmptyAxis', () => {
     expect(setNonEmptyAxis(out, 'cols', false)).toBe(mdx);
   });
 
+  it('sees an axis with several DIMENSION PROPERTIES entries as one', () => {
+    const off = 'SELECT {a} * {b} DIMENSION PROPERTIES [A].[A].[T], [B].[B].[T] ON ROWS, {c} ON COLUMNS FROM [Sales]';
+    const on = off.replace('SELECT ', 'SELECT NON EMPTY ');
+    expect(detectNonEmptyAxes(on)).toEqual({ rows: true, cols: false });
+    expect(setNonEmptyAxis(off, 'rows', true)).toBe(on);
+    expect(setNonEmptyAxis(on, 'rows', false)).toBe(off);
+  });
+
   it('returns input unchanged for non-MDX', () => {
     expect(setNonEmptyAxis('garbage', 'rows', true)).toBe('garbage');
   });

@@ -18,19 +18,12 @@
 
 import { hierKey } from '../utils/hierKeyPure';
 import { escapeMdx } from '../utils/odataKey';
-import { axisOf, parseSelect, splitTopLevelCommas } from './selectAxesPure';
+import { groupByAxis, parseSelect, splitTopLevelCommas } from './selectAxesPure';
 
 /** `<whitespace>DIMENSION PROPERTIES<whitespace>` — the groups keep the layout. */
 const DP_KEYWORD_RE = /(\s*)\bDIMENSION\s+PROPERTIES\b(\s*)/i;
 /** Trailing `ON <axis>` including the whitespace that separates it from the clause. */
 const AXIS_TAIL_RE = /\s*\bON\s+(?:ROWS|COLUMNS|\d+)\s*$/i;
-
-interface AxisGroup {
-  /** Segment text, commas included; `join(',')` over all groups is lossless. */
-  text: string;
-  /** Axis ordinal, or null for a trailing fragment that carries no `ON …`. */
-  index: number | null;
-}
 
 interface SplitGroup {
   /** The set expression in front of the clause. */
@@ -43,27 +36,6 @@ interface SplitGroup {
   entries: string[];
   /** The trailing `ON <axis>` verbatim. */
   tail: string;
-}
-
-/**
- * Regroup the raw comma-split segments into one entry per axis. A clause with
- * several dimensions puts top-level commas *inside* an axis segment, so the raw
- * split alone would tear an axis apart: everything up to and including the
- * segment that carries the `ON <axis>` belongs together.
- */
-function _groupByAxis(segments: string[]): AxisGroup[] {
-  const groups: AxisGroup[] = [];
-  let buf: string[] = [];
-  for (const seg of segments) {
-    buf.push(seg);
-    const axis = axisOf(seg);
-    if (axis) {
-      groups.push({ text: buf.join(','), index: axis.index });
-      buf = [];
-    }
-  }
-  if (buf.length) { groups.push({ text: buf.join(','), index: null }); }
-  return groups;
 }
 
 function _splitGroup(text: string): SplitGroup {
@@ -127,7 +99,7 @@ export function detectDimensionProperties(mdx: string): Record<string, string> {
   const out: Record<string, string> = {};
   const parsed = parseSelect(mdx);
   if (!parsed) { return out; }
-  for (const group of _groupByAxis(parsed.segments)) {
+  for (const group of groupByAxis(parsed.segments)) {
     if (group.index === null) { continue; }
     for (const raw of _splitGroup(group.text).entries) {
       const parts = _entryParts(raw);
@@ -155,7 +127,7 @@ export function setDimensionProperty(
 ): string {
   const parsed = parseSelect(mdx);
   if (!parsed) { return mdx; }
-  const groups = _groupByAxis(parsed.segments);
+  const groups = groupByAxis(parsed.segments);
   const gi = groups.findIndex((g) => g.index === axisIndex);
   if (gi < 0) { return mdx; }
 
