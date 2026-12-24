@@ -25,7 +25,7 @@ import { buildGridCtx, computeVisibleAxes, MAX_COLS } from './gridAxes';
 import { makeToggleHtml } from './gridLabels';
 import { buildThead } from './gridHeader';
 import { buildDataRow as buildRowFor, _fmtDisplay, setRenderTitles } from './gridCells';
-import { fitRowDims, updateRowFreeze, wireColumnResize } from './gridResize';
+import { fitRowDims, syncRowsZoneWidth, updateRowFreeze, wireColumnResize } from './gridResize';
 import { wireGridClick } from './gridClick';
 import { stripMatrixNameMapPrototypes } from './parentMergePure';
 
@@ -128,6 +128,8 @@ export function renderGrid(matrix: MatrixData): void {
   // ── Table structure ──────────────────────────────────────
   // Expose the row-dim list to the (closure-free) resize handler for cumulative offsets.
   state.renderedRowDims = rowAxisDims;
+  // Shown before the fit: a reload hides the container, and hidden it has no width to fit to.
+  refs.gridContainer.style.display = 'block';
   fitRowDims(refs.gridContainer);
   const numHdrCols = (rowTuples && rowAxisDims.length > 1) ? rowAxisDims.length : 1;
   const totalCols  = numHdrCols + colIdx.length;
@@ -149,7 +151,6 @@ export function renderGrid(matrix: MatrixData): void {
   table.appendChild(tbody);
   refs.gridContainer.innerHTML = '';
   refs.gridContainer.appendChild(table);
-  refs.gridContainer.style.display = 'block';
   updateRowFreeze(refs.gridContainer);
   refs.placeholder.style.display = 'none';
   // Delegated column-resize handler on the stable container (wired once).
@@ -168,15 +169,6 @@ export function renderGrid(matrix: MatrixData): void {
     theadH = cumTop;
   } else if (theadRows.length === 1) {
     theadH = theadRows[0].offsetHeight || 27;
-  }
-
-  // Align axis-bar "Spalten" zone with first data column start
-  const firstDataTh = table.querySelector<HTMLTableCellElement>('thead tr:last-child th:not(.row-header-corner)');
-  if (firstDataTh) {
-    const gridLeft = refs.gridContainer.getBoundingClientRect().left;
-    const dataLeft = firstDataTh.getBoundingClientRect().left;
-    const rowsZoneW = Math.max(120, Math.round(dataLeft - gridLeft));
-    document.documentElement.style.setProperty('--cv-rows-zone-w', `${rowsZoneW}px`);
   }
 
   // ── Virtual scroll ───────────────────────────────────────
@@ -244,6 +236,8 @@ export function renderGrid(matrix: MatrixData): void {
   // Restore the live scroll position: the body slice sized its spacers to the full
   // loaded height, so the container is tall enough for scrollTop to stick.
   refs.gridContainer.scrollTop = _savedScrollTop;
+  // Only now: a single row dimension gets its width from the body rows.
+  syncRowsZoneWidth(refs.gridContainer);
 
   // Attach scroll virtualizer when content taller than one viewport
   if (rowIdx.length > 0 && rowIdx.length * rowH > refs.gridContainer.clientHeight - theadH) {

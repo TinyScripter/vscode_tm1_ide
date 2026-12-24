@@ -56,9 +56,14 @@ export const CUBE_VIEWER_CSS = `
       transition: background 0.14s ease, outline-color 0.14s ease;
     }
 
-    /* ── Axis bar (rows / cols slots) — cols aligned with grid data column start ── */
+    /* ── Axis bar (rows / cols slots) — cols aligned with grid data column start ──
+       Each zone gets the width its chips need on one line; the columns zone takes
+       what is left. Only when both do not fit do they share: a zone needing less
+       than half keeps its width, the other wraps in the rest. The 0 minimum makes
+       both tracks grow evenly from nothing, which is what yields that split. */
     .axis-bar {
-      display: flex; align-items: stretch;
+      display: grid; align-items: stretch;
+      grid-template-columns: minmax(0, max-content) max-content minmax(0, auto);
       background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
       border-bottom: 1px solid var(--cv-grid-line-strong);
       flex-shrink: 0; min-height: 48px;
@@ -68,12 +73,14 @@ export const CUBE_VIEWER_CSS = `
       gap: 8px; padding: 8px 12px; min-width: 0; min-height: 46px;
       transition: background 0.14s ease, outline-color 0.14s ease;
     }
-    /* Capped at half the bar: with wide row headers in a narrow window the
-       column zone would otherwise be squeezed to one chip width. */
-    .axis-zone-rows {
-      width: min(var(--cv-rows-zone-w, 240px), 50%); flex: 0 0 auto;
+    /* Invisible strut in the rows track: the rows zone asks for at least the
+       width of the row headers, so the columns zone starts at the data. */
+    .axis-bar::before {
+      content: ''; grid-area: 1 / 1; align-self: start;
+      width: var(--cv-rows-zone-w, 240px); height: 0; pointer-events: none;
     }
-    .axis-zone-cols { flex: 1 1 auto; }
+    .axis-zone-rows { grid-area: 1 / 1; }
+    .axis-zone-cols { grid-area: 1 / 3; }
     /* Global drag state: reveal every valid drop zone as soon as dragging starts
        so the user sees all targets immediately instead of hunting for them. */
     body.cv-dragging-dim { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
@@ -97,7 +104,7 @@ export const CUBE_VIEWER_CSS = `
     /* The divider between the row and column zones carries the swap button:
        the divider stays as a line above and below the button. */
     .zone-sep-swap {
-      display: flex; flex-direction: column; align-items: center;
+      grid-area: 1 / 2; display: flex; flex-direction: column; align-items: center;
       flex-shrink: 0; margin: 4px 2px; gap: 3px;
     }
     .zone-sep-swap::before, .zone-sep-swap::after {

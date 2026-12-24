@@ -97,10 +97,24 @@ export function updateRowFreeze(container: HTMLElement): void {
   container.classList.toggle('rows-unfrozen', w > container.clientWidth - MIN_DATA_VISIBLE);
 }
 
+/** Publishes the row-header width, so the axis bar's columns zone starts at the
+ *  first data column (CSS: .axis-bar::before). */
+export function syncRowsZoneWidth(container: HTMLElement): void {
+  const firstDataTh = container.querySelector<HTMLElement>('thead tr:last-child th:not(.row-header-corner)');
+  if (!firstDataTh || !container.clientWidth) { return; }
+  const gridLeft = container.getBoundingClientRect().left;
+  const dataLeft = firstDataTh.getBoundingClientRect().left;
+  // The horizontal scroll position survives a rebuild and shifts the data
+  // header left; without adding it back the zone collapses to its minimum.
+  const rowsZoneW = Math.max(120, Math.round(dataLeft - gridLeft + container.scrollLeft));
+  document.documentElement.style.setProperty('--cv-rows-zone-w', `${rowsZoneW}px`);
+}
+
 /** Re-fits the row-header columns of the table already on screen. */
 function _relayoutRowHeaders(container: HTMLElement): void {
   if (fitRowDims(container)) { _applyRowDimLayout(container); }
   updateRowFreeze(container);
+  syncRowsZoneWidth(container);
 }
 
 export function wireColumnResize(): void {
