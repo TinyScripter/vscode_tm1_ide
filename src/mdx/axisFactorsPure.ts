@@ -14,7 +14,7 @@
 // unambiguously it returns as `null` — the caller then falls back to the
 // previous behaviour instead of claiming a foreign axis.
 
-import { parseSelect, axisOf, splitTopLevelStars, opaqueEnd, closingBracket } from './selectAxesPure';
+import { parseSelect, groupByAxis, splitTopLevelStars, opaqueEnd, closingBracket } from './selectAxesPure';
 import { splitHierKey } from '../utils/hierKeyPure';
 import { MDX_SET_FUNCTIONS } from './mdxFunctions';
 
@@ -24,8 +24,8 @@ const CROSSJOIN_FUNCTIONS = new Set(flagged('crossjoin'));
 const CROSSJOIN_CALL = new RegExp(`^(?:${flagged('crossjoin').join('|')})\\s*\\(`, 'i');
 
 const ON_AXIS_TAIL = /\bON\s+(?:ROWS|COLUMNS|\d+)\s*$/i;
-const DIM_PROPS_TAIL = /\bDIMENSION\s+PROPERTIES\b[\s\S]*$/i;
-const NON_EMPTY_HEAD = /^\s*NON\s+EMPTY\s+/i;
+/** Everything in front of the set: `NON EMPTY` and comments. Never part of a factor. */
+const AXIS_HEAD = /^(?:\s|--[^\n]*\n|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:NON\s+EMPTY\b)?(?:\s|--[^\n]*\n|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/i;
 
 /**
  * The factors of an axis expression, in axis order.
@@ -214,13 +214,14 @@ function _firstChain(setExpr: string): string[] {
  */
 export function factorMatchesKey(setExpr: string, key: string, altHiers: readonly string[] = []): boolean {
   const { dim, hier } = splitHierKey(key);
-  if (dimOfSetExpr(setExpr) !== dim) { return false; }
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  // TM1 names are case-insensitive, and a hand-written statement uses that.
+  if (!same(dimOfSetExpr(setExpr) ?? '', dim)) { return false; }
   // A factor that combines several dimensions (nested crossjoins, tuples)
   // describes all of them at once, not the set of its first one.
   if (dimsOfSetExpr(setExpr).length > 1 && _combinesSets(setExpr)) { return false; }
   const chain = _firstChain(setExpr);
-  const second = chain[0] === dim ? chain[1] : undefined;
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const second = same(chain[0] ?? '', dim) ? chain[1] : undefined;
   let factorHier = dim;
   if (second !== undefined && (chain.length >= 3 || altHiers.some((h) => same(h, second)))) {
     factorHier = second;
@@ -241,13 +242,9 @@ export function axisFactorForDim(mdx: string, dim: string, altHiers: readonly st
   const parsed = parseSelect(mdx);
   if (!parsed) { return null; }
   const hits: string[] = [];
-  for (const seg of parsed.segments) {
-    if (!axisOf(seg)) { continue; }
-    const setExpr = seg
-      .replace(ON_AXIS_TAIL, '')
-      .replace(DIM_PROPS_TAIL, '')
-      .replace(NON_EMPTY_HEAD, '');
-    for (const factor of splitCrossjoinFactors(setExpr)) {
+  for (const axis of groupByAxis(parsed.segments)) {
+    if (axis.index === null) { continue; }
+    for (const factor of splitCrossjoinFactors(_axisBodyOf(axis.text).body)) {
       if (factorMatchesKey(factor, dim, altHiers)) { hits.push(factor); }
     }
   }
@@ -286,15 +283,16 @@ export function mapAxisFactorForDim(
   // of the same dimension mean "not unambiguous" — then better touch nothing
   // at all than the wrong thing.
   let hits = 0;
-  for (const seg of parsed.segments) {
-    if (!axisOf(seg)) { continue; }
-    hits += _countFactors(_axisBodyOf(seg).body, dim, altHiers);
+  const axes = groupByAxis(parsed.segments);
+  for (const axis of axes) {
+    if (axis.index === null) { continue; }
+    hits += _countFactors(_axisBodyOf(axis.text).body, dim, altHiers);
   }
   if (hits !== 1) { return null; }
 
-  const segments = parsed.segments.map((seg) => {
-    if (!axisOf(seg)) { return seg; }
-    const { head, body, tail } = _axisBodyOf(seg);
+  const segments = axes.map((axis) => {
+    if (axis.index === null) { return axis.text; }
+    const { head, body, tail } = _axisBodyOf(axis.text);
     return head + _mapFactors(body, dim, wrap, altHiers) + tail;
   });
   return parsed.pre + segments.join(',') + parsed.post;
@@ -302,7 +300,7 @@ export function mapAxisFactorForDim(
 
 /** Split an axis segment into `NON EMPTY` head, set expression and tail. */
 function _axisBodyOf(segment: string): { head: string; body: string; tail: string } {
-  const headMatch = segment.match(NON_EMPTY_HEAD);
+  const headMatch = segment.match(AXIS_HEAD);
   const head = headMatch ? headMatch[0] : '';
   const rest = segment.substring(head.length);
   const propsAt = rest.search(/\bDIMENSION\s+PROPERTIES\b/i);

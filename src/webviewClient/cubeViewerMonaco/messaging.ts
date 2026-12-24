@@ -4,7 +4,7 @@
  * Refresh / Export / Suppression toggles.
  */
 
-import { state } from './state';
+import { discardGridTweaks, state } from './state';
 import type { HostToWebview, TitleSubset } from './protocol';
 import { getRefs, showLoading, showError, setToggleOn, isToggleOn } from './dom';
 import { vscode } from './vscodeApi';
@@ -34,7 +34,7 @@ import { applyPendingDrillAction, refreshAliasSubmenu } from './contextMenu';
 import { mergeRowPage, nextLoadedRowMax, CELL_PAGE_ROWS_CLIENT } from './pageMerge';
 import { clearCellPicklistCache } from './cellPicklistCache';
 import { mergeParentDelta } from './parentMergePure';
-import { buildCurrentMdx, effectiveInlineMdx, setInlineMdx } from './mdxBuild';
+import { buildCurrentMdx, effectiveInlineMdx, restoreStatementParts, setInlineMdx } from './mdxBuild';
 import { axisBaseNamesFromMatrix } from './gridPure';
 import { rewriteMdxSlicer } from './mdxSlicerPure';
 import { buildPivotedMdx } from './mdxPivotPure';
@@ -558,11 +558,7 @@ export function wireMessageHandler(): void {
         // Discard any client-side modifications (focus, collapse flags,
         // header multi-selection) so re-selecting a view actually shows the
         // view's saved state instead of carrying over user tinkering.
-        state.localFocus = null;
-        state.collapsed = nameMap();
-        state.headerSelection = {};
-        state.headerSelectionAnchor = null;
-        state.pendingDrillAction = null;
+        discardGridTweaks();
         applyViewAliases(msg.dimAliases);
         // axis dims sync from upcoming cellData
         break;
@@ -693,7 +689,7 @@ export function doRefresh(suppressColsOverride?: boolean, keepUndo = false): voi
       // A pivot rearranged the axes → rebuild the whole MDX so every dim sits in
       // exactly one place (rows/cols/slicer). rewriteMdxSlicer only patches WHERE
       // and would double-include a moved dim (rte 33).
-      newMdx = buildPivotedMdx({
+      newMdx = restoreStatementParts(buildPivotedMdx({
         cube: state.cubeName,
         rowDims: state.rowDims, colDims: state.colDims, titleDims: state.titleDims,
         dimSubsets: currentDimSubsetsAll(),
@@ -701,7 +697,7 @@ export function doRefresh(suppressColsOverride?: boolean, keepUndo = false): voi
         titleAssignments,
         suppressRows: isToggleOn(r.chkSuppRows),
         suppressCols: suppressColsOverride !== undefined ? suppressColsOverride : isToggleOn(r.chkSuppCols),
-      });
+      }));
     } else if (hasAxisElementFilter(state.rowDims, state.colDims, state.dimSelections)) {
       newMdx = buildCurrentMdx();
     } else {

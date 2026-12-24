@@ -8,7 +8,7 @@
 // and string-aware, so nested sets, sub-selects (`FROM (SELECT … )`) and string
 // literals don't trip it up.
 
-import { axisOf, parseSelect } from './selectAxesPure';
+import { axisOf, groupByAxis, parseSelect } from './selectAxesPure';
 
 export interface NonEmptyAxes {
   rows: boolean;
@@ -24,7 +24,7 @@ export function detectNonEmptyAxes(mdx: string): NonEmptyAxes {
   const res: NonEmptyAxes = { rows: false, cols: false };
   const parsed = parseSelect(mdx);
   if (!parsed) { return res; }
-  for (const seg of parsed.segments) {
+  for (const { text: seg } of groupByAxis(parsed.segments)) {
     const axis = axisOf(seg)?.kind;
     if (axis && _hasNonEmpty(seg)) { res[axis] = true; }
   }
@@ -40,7 +40,7 @@ export function setNonEmptyAxis(mdx: string, axis: 'rows' | 'cols', on: boolean)
   const parsed = parseSelect(mdx);
   if (!parsed) { return mdx; }
   let changed = false;
-  const segments = parsed.segments.map((seg) => {
+  const segments = groupByAxis(parsed.segments).map(({ text: seg }) => {
     if (axisOf(seg)?.kind !== axis) { return seg; }
     const has = _hasNonEmpty(seg);
     if (on && !has) { changed = true; return seg.replace(/^(\s*)/, '$1NON EMPTY '); }

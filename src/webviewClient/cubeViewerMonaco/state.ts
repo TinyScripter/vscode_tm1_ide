@@ -290,6 +290,16 @@ export const state: CubeViewerState = {
   _pendingSubsetFetch: new Set<string>(),
 };
 
+/** Forget what the user hid or marked on the grid (focus, collapsed nodes,
+ *  marked headers): another view or statement is about to be shown. */
+export function discardGridTweaks(): void {
+  state.localFocus = null;
+  state.collapsed = nameMap();
+  state.headerSelection = {};
+  state.headerSelectionAnchor = null;
+  state.pendingDrillAction = null;
+}
+
 /** Hierarchy names of `key`'s dimension other than its same-named one — what
  *  `axisFactorForDim` needs to read `[D].[X]` as hierarchy X, not element X. */
 export function altHiersOf(key: string): string[] {
